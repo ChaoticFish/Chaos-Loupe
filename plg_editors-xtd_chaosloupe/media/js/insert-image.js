@@ -380,6 +380,7 @@ function openModal() {
         backdrop.className = 'cl-insert-backdrop';
         backdrop.innerHTML = `
             <div class="cl-insert-modal" role="dialog" aria-modal="true" aria-label="Insert Chaos Loupe image">
+                <button type="button" class="cl-btn-close" data-action="cancel" aria-label="Close">&times;</button>
                 <div class="cl-form-view">
                     <h2>Insert enlargeable image</h2>
                     ${fieldHtml('cl-src', 'Image URL', 'images/articles/photo--500.jpg', true, true)}
@@ -477,7 +478,18 @@ function openModal() {
             onNavigate: (path) => loadBrowsePath(path),
             onSelect: (file) => {
                 if (browseTargetInput) {
-                    browseTargetInput.value = file.path;
+                    // file.path is relative to the images/ folder itself
+                    // (e.g. "feline/tati/photo.jpg"), not the site root -
+                    // that's deliberate, since the same field is also used
+                    // for server-side folder navigation, where it needs to
+                    // stay relative to images/ for the PHP side's path
+                    // resolution to work. But a SELECTED file is being
+                    // inserted into HTML here, not navigated with, and the
+                    // site's actual markup convention expects the images/
+                    // prefix included (matching the PHP browse endpoint's
+                    // own hardcoded root - see its README for why that's
+                    // hardcoded rather than configurable).
+                    browseTargetInput.value = `images/${file.path}`;
                     clearFieldError(browseTargetInput);
                 }
                 showFormView();

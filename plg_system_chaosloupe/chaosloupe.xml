@@ -7,7 +7,7 @@
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <authorEmail>hello@chaoticfishdesign.com</authorEmail>
     <authorUrl>https://chaoticfishdesign.com</authorUrl>
-    <version>1.4.1</version>
+    <version>1.4.2</version>
     <description>PLG_SYSTEM_CHAOSLOUPE_XML_DESCRIPTION</description>
 
     <namespace path="src">ChaoticFishDesign\Plugin\System\ChaosLoupe</namespace>

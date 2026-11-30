@@ -434,6 +434,13 @@ image), not something this SVG support changes.
 
 ## Notes and known limitations
 
+- **Download format (1.4.2).** Watermarked downloads, and any download
+  whose source is WebP or AVIF (e.g. Shrinkray copies), are drawn on a
+  canvas and saved as **JPEG** (quality 0.92), which is several times
+  smaller than PNG for photos and opens anywhere. If the image has any
+  transparent pixels it's saved as **PNG** instead, so logos and cut-outs
+  keep their transparency. Clean downloads of JPG/PNG/GIF sources are
+  still the original file, untouched.
 - **The full viewer only initializes on pages that actually have an
   enlargeable image.** Most pages on a typical site won't have one, and
   building the modal DOM/listeners for nothing on every single page load

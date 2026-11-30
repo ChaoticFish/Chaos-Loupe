@@ -1285,14 +1285,18 @@ class ImageEnlarger {
         const wantsWatermark = effectiveWatermark.enabled && this.cfg.downloadWatermarked && !isSvgContent;
         const filename = this.filenameFromUrl(src);
 
-        if (!wantsWatermark) {
+        // WebP/AVIF sources (e.g. Shrinkray copies) are re-encoded on the
+        // way out so the saved file opens anywhere, not just in browsers.
+        const needsReencode = ['webp', 'avif'].includes(this.getFileExtension(src));
+
+        if (!wantsWatermark && !needsReencode) {
             this.downloadDirect(src, filename);
             return;
         }
 
         try {
-            const blob = await this.composeWatermarkedBlob(src, node);
-            this.saveBlob(blob, filename);
+            const { blob, ext } = await this.composeDownloadBlob(src, node, wantsWatermark);
+            this.saveBlob(blob, filename, ext);
         } catch (err) {
             // Most likely a cross-origin image without CORS headers, which
             // taints the canvas and blocks pixel export. Fall back to a
@@ -1339,7 +1343,14 @@ class ImageEnlarger {
         }
     }
 
-    composeWatermarkedBlob(src, node) {
+    /**
+     * Draws the image (plus watermark when requested) onto a canvas and
+     * exports it. Photos export as JPEG (quality 0.92), which is several
+     * times smaller than PNG for the same picture; PNG is used only when
+     * the source actually contains transparent pixels, so logos and
+     * cut-outs keep their transparency.
+     */
+    composeDownloadBlob(src, node, withWatermark) {
         return new Promise((resolve, reject) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
@@ -1352,15 +1363,32 @@ class ImageEnlarger {
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0);
 
-                    this.drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, node)
+                    const transparent = this.hasTransparency(ctx, canvas.width, canvas.height);
+                    const type = transparent ? 'image/png' : 'image/jpeg';
+                    const ext = transparent ? 'png' : 'jpg';
+
+                    if (!transparent) {
+                        // Paint white under the image so any edge
+                        // anti-aliasing doesn't turn black in the JPEG.
+                        ctx.globalCompositeOperation = 'destination-over';
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.globalCompositeOperation = 'source-over';
+                    }
+
+                    const watermark = withWatermark
+                        ? this.drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, node)
+                        : Promise.resolve();
+
+                    watermark
                         .then(() => {
                             canvas.toBlob((blob) => {
                                 if (blob) {
-                                    resolve(blob);
+                                    resolve({ blob, ext });
                                 } else {
                                     reject(new Error('Canvas export failed'));
                                 }
-                            }, 'image/png');
+                            }, type, 0.92);
                         })
                         .catch(reject);
                 } catch (err) {
@@ -1371,6 +1399,22 @@ class ImageEnlarger {
             img.onerror = () => reject(new Error('Image load failed'));
             img.src = src;
         });
+    }
+
+    /**
+     * True if any pixel is not fully opaque. Reads the canvas once;
+     * a 1600x1200 image checks in a few milliseconds.
+     */
+    hasTransparency(ctx, width, height) {
+        const data = ctx.getImageData(0, 0, width, height).data;
+
+        for (let i = 3; i < data.length; i += 4) {
+            if (data[i] < 255) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     drawWatermarkOnCanvas(ctx, width, height, node) {
@@ -1442,12 +1486,12 @@ class ImageEnlarger {
         }
     }
 
-    saveBlob(blob, filename) {
+    saveBlob(blob, filename, ext = 'png') {
         const url = URL.createObjectURL(blob);
         this.currentObjectUrl = url;
         const a = document.createElement('a');
         a.href = url;
-        a.download = filename.replace(/\.(jpe?g|gif|webp)$/i, '.png');
+        a.download = filename.replace(/\.[a-z0-9]+$/i, '') + '.' + ext;
         document.body.appendChild(a);
         a.click();
         a.remove();

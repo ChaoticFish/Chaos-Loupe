@@ -130,7 +130,7 @@ configured values if it's installed, so this stays correct even if
 you've renamed them away from the defaults — see
 `getSharedAttributeConfig()` in `src/Extension/ChaosLoupe.php`.
 
-## Browsing images (v1.3.0, empty-response bug fixed in v1.3.2)
+## Browsing images (v1.3.0, empty-response bug fixed in v1.3.2, missing images/ prefix fixed in v1.4.1)
 
 The **Browse…** button next to Image URL, High-res, and Watermark image
 opens a picker that lists files and folders under your site's `images/`
@@ -179,6 +179,19 @@ never locked) so you're not re-typing the same group name each time.
 Inserting a single standalone image with the group field left empty
 doesn't erase the memory for the next one; only typing an actual
 different value overwrites what's remembered.
+
+**Fixed in v1.4.1**: a selected file's path was being inserted without
+the `images/` prefix (e.g. `feline/tati/photo.jpg` instead of
+`images/feline/tati/photo.jpg`), breaking the resulting markup. Root
+cause: the PHP endpoint's `path` field is deliberately relative to the
+images folder itself, not the site root, because that same field is
+also used for server-side folder navigation, where it needs to stay
+relative to `images/` for the path-resolution logic to work correctly.
+Selecting a *file*, though, is a different action from navigating with
+a *folder* path — the value becomes something inserted into HTML at
+that point, and needed the prefix the site's markup convention actually
+expects. Fixed in the one place that distinction actually matters: the
+file-selection handler, not the navigation handler.
 
 Which file formats appear in the picker (specifically, whether SVG shows
 up) mirrors your site's own Media Manager settings rather than this
