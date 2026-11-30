@@ -1,0 +1,471 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" group="system" method="upgrade">
+    <name>PLG_SYSTEM_CHAOSLOUPE</name>
+    <author>The Chaotic Fish Design Team</author>
+    <creationDate>2026-08</creationDate>
+    <copyright>Copyright (C) 2026 The Chaotic Fish Design Team. All rights reserved.</copyright>
+    <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
+    <authorEmail>hello@chaoticfishdesign.com</authorEmail>
+    <authorUrl>https://chaoticfishdesign.com</authorUrl>
+    <version>1.0.0</version>
+    <description>PLG_SYSTEM_CHAOSLOUPE_XML_DESCRIPTION</description>
+
+    <namespace path="src">ChaoticFishDesign\Plugin\System\ChaosLoupe</namespace>
+
+    <files>
+        <folder plugin="chaosloupe">services</folder>
+        <folder>src</folder>
+    </files>
+
+    <media destination="plg_system_chaosloupe" folder="media">
+        <folder>js</folder>
+        <folder>css</folder>
+        <folder>demo</folder>
+    </media>
+
+    <languages folder="language">
+        <language tag="en-GB">en-GB/plg_system_chaosloupe.ini</language>
+        <language tag="en-GB">en-GB/plg_system_chaosloupe.sys.ini</language>
+    </languages>
+
+    <config>
+        <fields name="params">
+
+            <fieldset
+                name="demo"
+                label="PLG_SYSTEM_CHAOSLOUPE_FS_DEMO"
+                addfieldprefix="ChaoticFishDesign\Plugin\System\ChaosLoupe\Field"
+            >
+                <field
+                    name="demo_preview"
+                    type="demo"
+                    label="PLG_SYSTEM_CHAOSLOUPE_DEMO_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_DEMO_DESC"
+                />
+            </fieldset>
+
+            <fieldset name="general" label="PLG_SYSTEM_CHAOSLOUPE_FS_GENERAL">
+                <field
+                    name="attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ATTRIBUTE_DESC"
+                    default="data-enlarge"
+                    required="true"
+                />
+
+                <field
+                    name="highres_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_HIGHRES_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_HIGHRES_ATTRIBUTE_DESC"
+                    default="data-enlarge-src"
+                />
+
+                <field
+                    name="group_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_GROUP_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_GROUP_ATTRIBUTE_DESC"
+                    default="data-enlarge-group"
+                />
+
+                <field
+                    name="caption_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_CAPTION_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_CAPTION_ATTRIBUTE_DESC"
+                    default="data-enlarge-caption"
+                />
+
+                <field
+                    name="highres_srcset_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_SRCSET_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_SRCSET_ATTRIBUTE_DESC"
+                    default="data-enlarge-srcset"
+                />
+
+                <field
+                    name="highres_sizes_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_SIZES_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_SIZES_ATTRIBUTE_DESC"
+                    default="data-enlarge-sizes"
+                />
+
+                <field
+                    name="deep_link_key"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_DEEP_LINK_KEY_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_DEEP_LINK_KEY_DESC"
+                    default="cs-img"
+                />
+            </fieldset>
+
+            <fieldset name="features" label="PLG_SYSTEM_CHAOSLOUPE_FS_FEATURES">
+                <field
+                    name="enable_zoom"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_ZOOM_LABEL"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="max_zoom"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_MAX_ZOOM_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_MAX_ZOOM_DESC"
+                    default="4"
+                    min="1.5"
+                    max="10"
+                    step="0.5"
+                    showon="enable_zoom:1"
+                />
+
+                <field
+                    name="enable_fullscreen"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_FULLSCREEN_LABEL"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_download"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_DOWNLOAD_LABEL"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_rotate"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_ROTATE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_ROTATE_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_share_link"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SHARE_LINK_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SHARE_LINK_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_lazy_load"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_LAZY_LOAD_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_LAZY_LOAD_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_exif"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_EXIF_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_EXIF_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="download_watermarked"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_DOWNLOAD_WATERMARKED_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_DOWNLOAD_WATERMARKED_DESC"
+                    default="1"
+                    showon="enable_download:1"
+                >
+                    <option value="0">PLG_SYSTEM_CHAOSLOUPE_DOWNLOAD_CLEAN</option>
+                    <option value="1">PLG_SYSTEM_CHAOSLOUPE_DOWNLOAD_WATERMARKED</option>
+                </field>
+
+                <field
+                    name="enable_keyboard_nav"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_KEYBOARD_LABEL"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="loop_gallery"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_LOOP_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_LOOP_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="close_on_backdrop"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_CLOSE_ON_BACKDROP_LABEL"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+            </fieldset>
+
+            <fieldset name="gallery" label="PLG_SYSTEM_CHAOSLOUPE_FS_GALLERY">
+                <field
+                    name="enable_filmstrip"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_FILMSTRIP_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_FILMSTRIP_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_swipe"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SWIPE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SWIPE_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_slideshow"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SLIDESHOW_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SLIDESHOW_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="slideshow_interval"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_SLIDESHOW_INTERVAL_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_SLIDESHOW_INTERVAL_DESC"
+                    default="4000"
+                    min="1000"
+                    max="30000"
+                    step="500"
+                    showon="enable_slideshow:1"
+                />
+
+                <field
+                    name="gallery_transition"
+                    type="list"
+                    label="PLG_SYSTEM_CHAOSLOUPE_GALLERY_TRANSITION_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_GALLERY_TRANSITION_DESC"
+                    default="step"
+                >
+                    <option value="step">PLG_SYSTEM_CHAOSLOUPE_TRANSITION_STEP</option>
+                    <option value="fade">PLG_SYSTEM_CHAOSLOUPE_TRANSITION_FADE</option>
+                    <option value="slide">PLG_SYSTEM_CHAOSLOUPE_TRANSITION_SLIDE</option>
+                </field>
+
+                <field
+                    name="gallery_transition_speed"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_GALLERY_TRANSITION_SPEED_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_GALLERY_TRANSITION_SPEED_DESC"
+                    default="300"
+                    min="0"
+                    max="1000"
+                    step="10"
+                    showon="gallery_transition!:step"
+                />
+            </fieldset>
+
+            <fieldset name="appearance" label="PLG_SYSTEM_CHAOSLOUPE_FS_APPEARANCE">
+                <field
+                    name="backdrop_blur"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_BACKDROP_BLUR_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_BACKDROP_BLUR_DESC"
+                    default="8"
+                    min="0"
+                    max="40"
+                    step="1"
+                />
+
+                <field
+                    name="backdrop_opacity"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_BACKDROP_OPACITY_LABEL"
+                    default="0.75"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                />
+
+                <field
+                    name="animation_speed"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ANIMATION_SPEED_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ANIMATION_SPEED_DESC"
+                    default="250"
+                    min="0"
+                    max="1000"
+                    step="10"
+                />
+
+                <field
+                    name="spinner_color"
+                    type="color"
+                    label="PLG_SYSTEM_CHAOSLOUPE_SPINNER_COLOR_LABEL"
+                    default="#ffffff"
+                />
+
+                <field
+                    name="ui_accent_color"
+                    type="color"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ACCENT_COLOR_LABEL"
+                    default="#ffffff"
+                />
+            </fieldset>
+
+            <fieldset name="watermark" label="PLG_SYSTEM_CHAOSLOUPE_FS_WATERMARK">
+                <field
+                    name="enable_watermark"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_WATERMARK_LABEL"
+                    default="0"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="watermark_type"
+                    type="list"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_TYPE_LABEL"
+                    default="text"
+                    showon="enable_watermark:1"
+                >
+                    <option value="text">PLG_SYSTEM_CHAOSLOUPE_WATERMARK_TYPE_TEXT</option>
+                    <option value="image">PLG_SYSTEM_CHAOSLOUPE_WATERMARK_TYPE_IMAGE</option>
+                </field>
+
+                <field
+                    name="watermark_text"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_TEXT_LABEL"
+                    default="© Your Site"
+                    showon="enable_watermark:1[AND]watermark_type:text"
+                />
+
+                <field
+                    name="watermark_image"
+                    type="media"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_IMAGE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_IMAGE_DESC"
+                    showon="enable_watermark:1[AND]watermark_type:image"
+                />
+
+                <field
+                    name="watermark_position"
+                    type="list"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_POSITION_LABEL"
+                    default="bottom-right"
+                    showon="enable_watermark:1"
+                >
+                    <option value="top-left">PLG_SYSTEM_CHAOSLOUPE_POS_TOP_LEFT</option>
+                    <option value="top-right">PLG_SYSTEM_CHAOSLOUPE_POS_TOP_RIGHT</option>
+                    <option value="bottom-left">PLG_SYSTEM_CHAOSLOUPE_POS_BOTTOM_LEFT</option>
+                    <option value="bottom-right">PLG_SYSTEM_CHAOSLOUPE_POS_BOTTOM_RIGHT</option>
+                    <option value="center">PLG_SYSTEM_CHAOSLOUPE_POS_CENTER</option>
+                </field>
+
+                <field
+                    name="watermark_opacity"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_OPACITY_LABEL"
+                    default="0.6"
+                    min="0.05"
+                    max="1"
+                    step="0.05"
+                    showon="enable_watermark:1"
+                />
+
+                <field
+                    name="watermark_size"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_SIZE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_SIZE_DESC"
+                    default="20"
+                    min="5"
+                    max="80"
+                    step="1"
+                    showon="enable_watermark:1"
+                />
+
+                <field
+                    name="watermark_margin"
+                    type="number"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_MARGIN_LABEL"
+                    default="16"
+                    min="0"
+                    max="200"
+                    step="1"
+                    showon="enable_watermark:1"
+                />
+            </fieldset>
+
+            <fieldset name="overrides" label="PLG_SYSTEM_CHAOSLOUPE_FS_OVERRIDES">
+                <field
+                    name="overrides"
+                    type="textarea"
+                    rows="10"
+                    label="PLG_SYSTEM_CHAOSLOUPE_OVERRIDES_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_OVERRIDES_DESC"
+                    hint="PLG_SYSTEM_CHAOSLOUPE_OVERRIDES_HINT"
+                />
+            </fieldset>
+
+        </fields>
+    </config>
+</extension>
