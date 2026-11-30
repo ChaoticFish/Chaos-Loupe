@@ -145,7 +145,7 @@ def build_zips(version):
     src_zip = os.path.join(DIST, f"{PKG}-{version}-source.zip")
     with zipfile.ZipFile(src_zip, "w", zipfile.ZIP_DEFLATED) as z:
         for dp, dns, fns in os.walk(ROOT):
-            dns[:] = sorted(d for d in dns if d not in ("dist", "__pycache__", "_packages"))
+            dns[:] = sorted(d for d in dns if d not in ("dist", "__pycache__", "_packages", ".git", "docs"))
             for fn in sorted(fns):
                 full = os.path.join(dp, fn)
                 z.write(full, os.path.join(PKG, os.path.relpath(full, ROOT)))
