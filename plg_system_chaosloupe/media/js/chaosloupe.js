@@ -29,6 +29,8 @@ const DEFAULTS = {
     highResAttribute: 'data-enlarge-src',
     highResSrcsetAttribute: 'data-enlarge-srcset',
     highResSizesAttribute: 'data-enlarge-sizes',
+    watermarkAttribute: 'data-enlarge-watermark',
+    watermarkImageAttribute: 'data-enlarge-watermark-image',
     deepLinkKey: 'cs-img',
     enableZoom: true,
     maxZoom: 4,
@@ -36,6 +38,9 @@ const DEFAULTS = {
     enableDownload: true,
     enableRotate: true,
     enableShareLink: true,
+    enableNativeShare: true,
+    enablePrint: true,
+    enableStructuredData: false,
     enableLazyLoad: true,
     downloadWatermarked: true,
     enableKeyboardNav: true,
@@ -77,6 +82,7 @@ const DEFAULTS = {
         rotateLeft: 'Rotate left',
         rotateRight: 'Rotate right',
         copyLink: 'Copy link to this image',
+        print: 'Print image',
         linkCopied: 'Link copied',
         play: 'Play slideshow',
         pause: 'Pause slideshow',
@@ -115,6 +121,7 @@ const ICONS = {
     rotateLeft: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2.6 6.3"/><polyline points="3 8 3 14 9 14"/></svg>',
     rotateRight: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 0-2.6 6.3"/><polyline points="21 8 21 14 15 14"/></svg>',
     link: '<svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.5-1.5"/></svg>',
+    print: '<svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
     play: '<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
     pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor" stroke="none"/></svg>',
@@ -186,6 +193,7 @@ class ImageEnlarger {
                     <button type="button" class="cl-btn" data-action="fullscreen" aria-label="${this.esc(this.cfg.i18n.fullscreen)}">${ICONS.fullscreen}</button>
                     <button type="button" class="cl-btn" data-action="exif-toggle" aria-label="${this.esc(this.cfg.i18n.exif)}">${ICONS.info}</button>
                     <button type="button" class="cl-btn" data-action="copy-link" aria-label="${this.esc(this.cfg.i18n.copyLink)}">${ICONS.link}</button>
+                    <button type="button" class="cl-btn" data-action="print" aria-label="${this.esc(this.cfg.i18n.print)}">${ICONS.print}</button>
                     <button type="button" class="cl-btn" data-action="download" aria-label="${this.esc(this.cfg.i18n.download)}">${ICONS.download}</button>
                     <button type="button" class="cl-btn" data-action="close" aria-label="${this.esc(this.cfg.i18n.close)}">${ICONS.close}</button>
                 </div>
@@ -232,6 +240,10 @@ class ImageEnlarger {
 
         if (!this.cfg.enableShareLink) {
             root.querySelector('[data-action="copy-link"]').hidden = true;
+        }
+
+        if (!this.cfg.enablePrint) {
+            root.querySelector('[data-action="print"]').hidden = true;
         }
 
         if (!this.cfg.enableExif) {
@@ -296,6 +308,86 @@ class ImageEnlarger {
                 }
             }
         });
+
+        this.injectStructuredData();
+    }
+
+    /**
+     * Emits Schema.org ImageObject structured data (as JSON-LD) for every
+     * enlargeable image on the page, so search engines can pick up richer
+     * metadata for image search results. Off by default and deliberately
+     * so: it's a real win for site owners who specifically want better
+     * image SEO, but a JSON-LD block sitting in <head> a site owner
+     * didn't ask for and doesn't know how to verify is more likely to
+     * confuse than help. Turn it on only if you know you want it - and
+     * ideally spot-check the output with Google's Rich Results Test
+     * afterward, since structured data correctness isn't something this
+     * plugin can verify on your behalf.
+     *
+     * Deliberately conservative about which fields it populates: only
+     * contentUrl and caption/thumbnailUrl, since those are the only
+     * per-image facts this plugin actually has reliable data for. It does
+     * NOT attempt to guess a "creator" or "copyrightNotice" field from the
+     * per-image watermark attribute - that text could be formatted any
+     * number of ways ("Photo by Jane Doe", "© 2026 J. Doe", etc.), and
+     * parsing a name out of it would be an unreliable inference dressed
+     * up as structured fact, which is worse than just leaving it out.
+     */
+    injectStructuredData() {
+        if (!this.cfg.enableStructuredData || this.allTriggers.length === 0) {
+            return;
+        }
+
+        const images = this.allTriggers
+            .map((node) => {
+                const contentUrl = this.getSourceUrl(node);
+
+                if (!contentUrl) {
+                    return null;
+                }
+
+                const entry = {
+                    '@type': 'ImageObject',
+                    contentUrl,
+                };
+
+                const caption = this.getCaption(node);
+
+                if (caption) {
+                    entry.caption = caption;
+                }
+
+                const imgEl = node.tagName === 'IMG' ? node : node.querySelector('img');
+                const thumbnailSrc = imgEl ? imgEl.getAttribute('src') : null;
+                const thumbnailUrl = thumbnailSrc ? this.resolveUrl(thumbnailSrc) : '';
+
+                if (thumbnailUrl && thumbnailUrl !== contentUrl) {
+                    entry.thumbnailUrl = thumbnailUrl;
+                }
+
+                return entry;
+            })
+            .filter(Boolean);
+
+        if (images.length === 0) {
+            return;
+        }
+
+        const graph = {
+            '@context': 'https://schema.org',
+            '@graph': images,
+        };
+
+        let script = document.querySelector('script[data-chaosloupe-structured-data]');
+
+        if (!script) {
+            script = document.createElement('script');
+            script.type = 'application/ld+json';
+            script.setAttribute('data-chaosloupe-structured-data', '');
+            document.head.appendChild(script);
+        }
+
+        script.textContent = JSON.stringify(graph);
     }
 
     observeMutations() {
@@ -647,7 +739,7 @@ class ImageEnlarger {
             this.el.img.alt = this.getCaption(node);
             this.el.spinner.classList.remove('is-active');
             this.el.img.style.visibility = 'visible';
-            this.updateWatermarkBadge();
+            this.updateWatermarkBadge(node);
             this.animateIn(direction, transition);
             this.preloadNeighbors();
 
@@ -920,8 +1012,72 @@ class ImageEnlarger {
 
     /* ---------------------------------------------------------- Watermark */
 
-    updateWatermarkBadge() {
-        const wm = this.cfg.watermark;
+    /**
+     * Layers per-image watermark overrides on top of the global watermark
+     * config, if the current image carries either override attribute:
+     *   - data-enlarge-watermark-image (a logo/image watermark, JPG/PNG only)
+     *   - data-enlarge-watermark (text, e.g. "Photo by Jane Doe")
+     *
+     * If both are present on the same image, the image override wins -
+     * it's a more deliberate, specific choice than text, so it makes
+     * sense as the stronger signal. Text is used when only text is set.
+     * Neither present falls back to the global Watermark tab config.
+     *
+     * Both overrides are intentionally independent of the global
+     * "enable_watermark" toggle: an image carrying either attribute shows
+     * its own watermark even if watermarking is off site-wide, since
+     * that's the whole point of a per-image opt-in. Position, opacity,
+     * size, and margin are still inherited from the global config either
+     * way - only the content (and whether one shows at all) is
+     * overridden here.
+     *
+     * The image override is restricted to JPG/PNG, same restriction and
+     * same reason as the global watermark image field: canvas compositing
+     * for watermarked downloads doesn't reliably support other formats
+     * (SVG especially - see the download()/printImage() SVG handling for
+     * the fuller reasoning). Unlike the global field, which is enforced
+     * server-side through Joomla's media picker, this is a value written
+     * directly into page HTML with no picker to gate it - so the
+     * restriction has to be enforced here, client-side, rather than
+     * trusted. An invalid file type is silently ignored rather than
+     * breaking the page: falls through to the text override or global
+     * config, whichever applies next.
+     */
+    getEffectiveWatermark(node) {
+        const base = this.cfg.watermark;
+        const imageOverrideRaw = node?.getAttribute?.(this.cfg.watermarkImageAttribute);
+
+        if (imageOverrideRaw) {
+            const extension = this.getFileExtension(imageOverrideRaw);
+
+            if (extension === 'jpg' || extension === 'jpeg' || extension === 'png') {
+                return {
+                    ...base,
+                    enabled: true,
+                    type: 'image',
+                    image: this.resolveUrl(imageOverrideRaw),
+                };
+            }
+            // Not a supported format - fall through to the text override
+            // or global config below, rather than using it anyway.
+        }
+
+        const textOverride = node?.getAttribute?.(this.cfg.watermarkAttribute);
+
+        if (textOverride) {
+            return {
+                ...base,
+                enabled: true,
+                type: 'text',
+                text: textOverride,
+            };
+        }
+
+        return base;
+    }
+
+    updateWatermarkBadge(node) {
+        const wm = this.getEffectiveWatermark(node);
         const el = this.el.watermark;
 
         if (!wm.enabled) {
@@ -1022,6 +1178,87 @@ class ImageEnlarger {
         }
     }
 
+    /* ------------------------------------------------------------- Print */
+
+    /**
+     * Prints just the enlarged image, distraction-free, via a transient
+     * popup window rather than @media print CSS overrides on the host
+     * page. Deliberately not done via print CSS: this plugin gets
+     * embedded in all kinds of page layouts, and injecting global print
+     * stylesheet rules to hide "everything except the modal" risks
+     * fighting the host site's own print styles in ways that are hard to
+     * predict across different themes/templates. A self-contained popup
+     * with just the image sidesteps that entirely.
+     */
+    printImage() {
+        const node = this.getTriggerNode();
+        const src = this.getSourceUrl(node);
+
+        if (!src) {
+            return;
+        }
+
+        const caption = this.getCaption(node);
+        const printWindow = window.open('', '_blank', 'noopener,noreferrer');
+
+        if (!printWindow) {
+            // Popup blocked - fall back to opening the image directly, EXCEPT
+            // for SVG sources. Embedding an SVG via <img> (as the primary
+            // path above does, inside a document we generated) never
+            // executes embedded scripts - browsers treat that as a
+            // sandboxed static image. But navigating a tab DIRECTLY to an
+            // SVG file, as this fallback does for other formats, makes the
+            // browser treat it as the top-level document instead, which
+            // DOES execute any embedded <script> it contains. Given this
+            // plugin may end up used by people who don't control every
+            // image that ends up in their images folder, that's a real
+            // gap worth closing rather than a theoretical one - so for
+            // SVG specifically, this fallback is skipped entirely rather
+            // than risking it.
+            if (this.getFileExtension(src) === 'svg') {
+                this.showToast('Please allow popups to print this image.');
+                return;
+            }
+
+            window.open(src, '_blank', 'noopener,noreferrer');
+            return;
+        }
+
+        printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<title>${this.esc(caption || 'Print image')}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #fff; }
+  img { max-width: 100%; max-height: 100vh; }
+  @media print {
+    body { min-height: auto; }
+    img { max-height: none; width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+<img src="${this.esc(src)}" alt="${this.esc(caption || '')}" />
+</body>
+</html>`);
+        printWindow.document.close();
+
+        const triggerPrint = () => {
+            printWindow.focus();
+            printWindow.print();
+        };
+
+        const img = printWindow.document.querySelector('img');
+
+        if (img.complete) {
+            triggerPrint();
+        } else {
+            img.addEventListener('load', triggerPrint, { once: true });
+            img.addEventListener('error', () => printWindow.close(), { once: true });
+        }
+    }
+
     /* ----------------------------------------------------------- Download */
 
     async download() {
@@ -1032,7 +1269,20 @@ class ImageEnlarger {
             return;
         }
 
-        const wantsWatermark = this.cfg.watermark.enabled && this.cfg.downloadWatermarked;
+        const effectiveWatermark = this.getEffectiveWatermark(node);
+
+        // SVG content images skip watermark compositing entirely and
+        // always download clean, regardless of the watermark/download
+        // settings. Two reasons: canvas compositing (ctx.drawImage) has
+        // the same sizing-correctness risk for an SVG source that it has
+        // for an SVG watermark logo - intrinsic dimensions aren't
+        // guaranteed the way they are for raster formats. And even if
+        // that went perfectly, canvas export is always raster (PNG),
+        // which would throw away the entire point of the file being a
+        // vector image in the first place. Not worth the risk for either
+        // reason, so this is skipped outright rather than attempted.
+        const isSvgContent = this.getFileExtension(src) === 'svg';
+        const wantsWatermark = effectiveWatermark.enabled && this.cfg.downloadWatermarked && !isSvgContent;
         const filename = this.filenameFromUrl(src);
 
         if (!wantsWatermark) {
@@ -1041,7 +1291,7 @@ class ImageEnlarger {
         }
 
         try {
-            const blob = await this.composeWatermarkedBlob(src);
+            const blob = await this.composeWatermarkedBlob(src, node);
             this.saveBlob(blob, filename);
         } catch (err) {
             // Most likely a cross-origin image without CORS headers, which
@@ -1074,7 +1324,22 @@ class ImageEnlarger {
         }
     }
 
-    composeWatermarkedBlob(src) {
+    /**
+     * Lowercase file extension from a URL, ignoring query string/fragment.
+     * Returns '' if there isn't one. Shared by the watermark-image-
+     * override validation and the SVG-aware download/print handling.
+     */
+    getFileExtension(url) {
+        try {
+            const filename = this.filenameFromUrl(String(url ?? ''));
+            const dotIndex = filename.lastIndexOf('.');
+            return dotIndex === -1 ? '' : filename.slice(dotIndex + 1).toLowerCase();
+        } catch (err) {
+            return '';
+        }
+    }
+
+    composeWatermarkedBlob(src, node) {
         return new Promise((resolve, reject) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
@@ -1087,7 +1352,7 @@ class ImageEnlarger {
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0);
 
-                    this.drawWatermarkOnCanvas(ctx, canvas.width, canvas.height)
+                    this.drawWatermarkOnCanvas(ctx, canvas.width, canvas.height, node)
                         .then(() => {
                             canvas.toBlob((blob) => {
                                 if (blob) {
@@ -1108,9 +1373,9 @@ class ImageEnlarger {
         });
     }
 
-    drawWatermarkOnCanvas(ctx, width, height) {
+    drawWatermarkOnCanvas(ctx, width, height, node) {
         return new Promise((resolve, reject) => {
-            const wm = this.cfg.watermark;
+            const wm = this.getEffectiveWatermark(node);
 
             if (!wm.enabled) {
                 resolve();
@@ -1291,12 +1556,37 @@ class ImageEnlarger {
         const url = new URL(window.location.href);
         url.hash = `${this.cfg.deepLinkKey}=${key}`;
         const shareUrl = url.toString();
+
+        // Prefer the native OS share sheet where available (mostly mobile) -
+        // lets the visitor share straight to Messages, Mail, Instagram, etc.
+        // instead of only copying a link. Falls back to the existing
+        // clipboard-copy behavior everywhere else, or if the share sheet
+        // itself fails for a reason other than the visitor simply
+        // cancelling it (an AbortError there is normal, not a failure
+        // worth falling back for).
+        if (this.cfg.enableNativeShare && navigator.share) {
+            const caption = this.getCaption(node);
+
+            navigator.share({ title: caption || document.title, url: shareUrl }).catch((err) => {
+                if (err && err.name === 'AbortError') {
+                    return;
+                }
+
+                this.copyToClipboard(shareUrl);
+            });
+            return;
+        }
+
+        this.copyToClipboard(shareUrl);
+    }
+
+    copyToClipboard(text) {
         const announce = () => this.showToast(this.cfg.i18n.linkCopied);
 
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(shareUrl).then(announce).catch(() => this.fallbackCopy(shareUrl, announce));
+            navigator.clipboard.writeText(text).then(announce).catch(() => this.fallbackCopy(text, announce));
         } else {
-            this.fallbackCopy(shareUrl, announce);
+            this.fallbackCopy(text, announce);
         }
     }
 
@@ -1619,6 +1909,9 @@ class ImageEnlarger {
             case 'copy-link':
                 this.copyShareLink();
                 break;
+            case 'print':
+                this.printImage();
+                break;
             case 'download':
                 this.download();
                 break;
@@ -1796,12 +2089,56 @@ class ImageEnlarger {
     }
 }
 
+/**
+ * Only worth building the full viewer (modal DOM, pointer/keyboard
+ * listeners, its own MutationObserver) on pages that actually have at
+ * least one enlargeable image. Most pages on a typical site won't.
+ *
+ * This can't just skip initialization outright on pages with zero
+ * matches at load time, though - the plugin has always supported images
+ * added later via AJAX/JS-rendered content, and a page that starts empty
+ * but adds a gallery afterward still needs to work. So instead: watch
+ * lightly with a single MutationObserver until a matching element shows
+ * up, then boot the real instance at that point. Pages that never get
+ * one never pay for the full setup at all; pages that do still work
+ * exactly as before.
+ */
+let instance = null;
+
+function hasEnlargeableImages() {
+    return !!document.querySelector(`[${cfg.attribute}]`);
+}
+
+function boot() {
+    if (instance) {
+        return;
+    }
+
+    // eslint-disable-next-line no-new
+    instance = new ImageEnlarger(cfg);
+}
+
 function init() {
+    const start = () => {
+        if (hasEnlargeableImages()) {
+            boot();
+            return;
+        }
+
+        const watcher = new MutationObserver(() => {
+            if (hasEnlargeableImages()) {
+                watcher.disconnect();
+                boot();
+            }
+        });
+
+        watcher.observe(document.body, { childList: true, subtree: true });
+    };
+
     if (document.body) {
-        // eslint-disable-next-line no-new
-        new ImageEnlarger(cfg);
+        start();
     } else {
-        document.addEventListener('DOMContentLoaded', () => new ImageEnlarger(cfg));
+        document.addEventListener('DOMContentLoaded', start);
     }
 }
 

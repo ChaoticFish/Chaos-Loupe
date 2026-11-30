@@ -7,7 +7,7 @@
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <authorEmail>hello@chaoticfishdesign.com</authorEmail>
     <authorUrl>https://chaoticfishdesign.com</authorUrl>
-    <version>1.1.2</version>
+    <version>1.4.1</version>
     <description>PLG_SYSTEM_CHAOSLOUPE_XML_DESCRIPTION</description>
 
     <namespace path="src">ChaoticFishDesign\Plugin\System\ChaosLoupe</namespace>
@@ -95,6 +95,22 @@
                 />
 
                 <field
+                    name="watermark_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_ATTRIBUTE_DESC"
+                    default="data-enlarge-watermark"
+                />
+
+                <field
+                    name="watermark_image_attribute"
+                    type="text"
+                    label="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_IMAGE_ATTRIBUTE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_WATERMARK_IMAGE_ATTRIBUTE_DESC"
+                    default="data-enlarge-watermark-image"
+                />
+
+                <field
                     name="deep_link_key"
                     type="text"
                     label="PLG_SYSTEM_CHAOSLOUPE_DEEP_LINK_KEY_LABEL"
@@ -168,6 +184,43 @@
                     label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SHARE_LINK_LABEL"
                     description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_SHARE_LINK_DESC"
                     default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_native_share"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_NATIVE_SHARE_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_NATIVE_SHARE_DESC"
+                    default="1"
+                    showon="enable_share_link:1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_print"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_PRINT_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_PRINT_DESC"
+                    default="1"
+                >
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+
+                <field
+                    name="enable_structured_data"
+                    type="radio"
+                    layout="joomla.form.field.radio.switcher"
+                    label="PLG_SYSTEM_CHAOSLOUPE_ENABLE_STRUCTURED_DATA_LABEL"
+                    description="PLG_SYSTEM_CHAOSLOUPE_ENABLE_STRUCTURED_DATA_DESC"
+                    default="0"
                 >
                     <option value="0">JNO</option>
                     <option value="1">JYES</option>

@@ -52,9 +52,69 @@ Add the trigger attribute (default `data-enlarge="true"`) to any `<img>`:
 - `data-enlarge-group="name"` — optional; group multiple images to enable
   prev/next gallery navigation, a thumbnail filmstrip, and rotate/zoom
   state that resets cleanly between images.
+- `data-enlarge-watermark` / `data-enlarge-watermark-image` — optional;
+  override the watermark shown on this specific image (text or logo),
+  independent of the global Watermark tab setting — see
+  [Per-image watermark override](#per-image-watermark-override) below.
 
 All attribute names are configurable in the plugin's General tab if they
 clash with something else on your site.
+
+## Per-image watermark override
+
+The Watermark tab controls one watermark for the whole site — same text
+or logo, same position, on every enlarged image. Two attributes let a
+specific image override that:
+
+- `data-enlarge-watermark-image` — a logo/image watermark just for this
+  image, JPG/PNG only (same restriction, same reason, as the global
+  watermark image field — see below).
+- `data-enlarge-watermark` — text instead, e.g. photo credit.
+
+```html
+<img src="thumb.jpg"
+     data-enlarge="true"
+     data-enlarge-watermark="Photo by Jane Doe">
+```
+
+```html
+<img src="thumb.jpg"
+     data-enlarge="true"
+     data-enlarge-watermark-image="images/logos/jane-doe.png">
+```
+
+If an image carries **both** attributes, the image override wins — it's
+a more deliberate, specific choice than text, so it makes sense as the
+stronger signal. Text is only used as a fallback when no image override
+is present (or when the image override isn't a valid JPG/PNG — an
+invalid one is silently ignored rather than breaking the page, falling
+through to text or the global config).
+
+Both overrides are deliberately independent of the Watermark tab's
+on/off toggle — an image carrying either attribute shows its own
+watermark even if watermarking is switched off globally, since the
+entire point is a per-image opt-in that doesn't depend on a site-wide
+setting. Position, opacity, size, and margin still come from the
+Watermark tab either way; only the content (and whether a watermark
+shows at all) is overridden per image.
+
+**Why the image override is JPG/PNG only, and why that's enforced
+differently than the global field**: the global watermark image (set
+through the Watermark tab, via Joomla's media picker) is validated
+server-side, because there's a picker in front of it to gate what gets
+selected. This per-image attribute is a value written directly into
+page HTML — by hand, or through the editor button — with no picker to
+gate it, so the same restriction is enforced client-side in the viewer
+instead. Same underlying reason for the restriction either way: canvas
+compositing for watermarked downloads doesn't reliably support other
+formats.
+
+Applies to downloads too, respecting the existing "Download includes
+watermark" setting — if that's off, downloads stay clean regardless of
+these attributes; if it's on, the downloaded file gets the same
+per-image watermark the on-screen preview shows (unless the *content*
+image itself is an SVG — see the SVG section below for why that case is
+handled differently).
 
 ## Admin settings overview
 
@@ -66,9 +126,10 @@ Settings are organized into seven tabs:
   config) — it doesn't reflect whatever you've set in the tabs below.
 - **General** — the attribute names above, plus the share-link hash key.
 - **Features** — zoom, rotate, fullscreen, download (and whether the
-  downloaded file is watermarked), the copy-link button, EXIF info
-  button, lazy-loading of trigger images, keyboard navigation, and loop
-  behavior.
+  downloaded file is watermarked), the copy-link button (and whether it
+  prefers the native OS share sheet), the print button, Schema.org
+  structured data, EXIF info button, lazy-loading of trigger images,
+  keyboard navigation, and loop behavior.
 - **Gallery** — the thumbnail filmstrip toggle, swipe navigation, the
   slideshow autoplay toggle and interval, and the transition used when
   moving between images in a group (step / fade / slide, with a
@@ -92,6 +153,55 @@ gallery, so the back button will not step backward through images or
 close the modal — it's a "shareable link," not full deep-link routing. If
 you need that, it'd be a separate enhancement (listening for
 `hashchange` and calling `history.pushState` on each navigation).
+
+On devices that support the [Web Share API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share)
+(mostly mobile), the same button opens the OS share sheet instead of
+only copying to the clipboard — sharing straight to Messages, Mail,
+Instagram, etc. Turn this off ("Prefer native share sheet" in Features)
+if you'd rather it always just copy the link. If the visitor cancels the
+share sheet, nothing happens (that's not treated as a failure); if the
+share sheet fails for any other reason, it falls back to the clipboard
+automatically so the button still does something.
+
+## Print button
+
+A dedicated print button opens a distraction-free view of just the
+enlarged image, in a new tab, and triggers the browser's print dialog
+once the image has actually loaded. Deliberately built as a separate
+popup rather than `@media print` CSS overrides on the host page — this
+plugin gets embedded in all kinds of page layouts, and injecting global
+print stylesheet rules to hide "everything except the modal" risks
+fighting whatever print styles the host theme already has in ways that
+are hard to predict across different sites. If the popup is blocked, it
+falls back to opening the image directly, which most browsers still let
+you print from (right-click → Print, or Ctrl/Cmd+P).
+
+## Schema.org structured data
+
+Off by default, and deliberately so. When enabled (Features tab), the
+plugin emits [Schema.org `ImageObject`](https://schema.org/ImageObject)
+structured data as JSON-LD for every enlargeable image on the page,
+which can help images surface better in Google Image search and other
+rich results.
+
+This is a genuinely valuable feature for a site owner who specifically
+wants better image SEO and knows how to verify it — but for most sites
+it's not something worth turning on by default: structured data sitting
+in a page's `<head>` that nobody asked for and nobody checks is more
+likely to go stale or silently wrong than to actually help. If you turn
+it on, spot-check the result afterward with Google's
+[Rich Results Test](https://search.google.com/test/rich-results) rather
+than assuming it's correct — this plugin can generate the markup, it
+can't verify Google is happy with it.
+
+It only populates fields this plugin has reliable data for: the image
+URL, its caption (if set), and a thumbnail URL (when it differs from the
+full-size image). It does **not** attempt to guess a photographer or
+copyright field out of the per-image watermark text — that's free-form
+text with no guaranteed format ("Photo by Jane Doe," "© 2026 J. Doe,"
+anything else), and parsing a name out of it would be an unreliable
+inference presented as structured fact, which is worse than leaving the
+field out entirely.
 
 ## Lazy-loading & responsive images
 
@@ -205,8 +315,132 @@ their own category systems won't match a `category:` rule. Menu-item
 matching works for any page reached through a Joomla menu item,
 regardless of which component renders it.
 
+## Browsing images from the editor button
+
+If you're also using the companion `plg_editors-xtd_chaosloupe` (editor
+button) plugin, this plugin exposes a small JSON endpoint that lets that
+button's "Browse…" affordance list image files under your site's
+`images/` folder, instead of only typing a path by hand.
+
+Reachable at `administrator/index.php?option=com_ajax&plugin=chaosloupeBrowse&format=json&path=...`,
+built on Joomla's core `com_ajax` bridge rather than the Web Services API
+— the latter needs a separately-generated API token and doesn't ride the
+admin's existing session, which made it a worse fit for something meant
+to work out of the box. `com_ajax` does ride the normal admin session,
+no extra setup required.
+
+**Fix history worth knowing about**: the first shipped version of this
+endpoint always returned `{"success":true,"data":[]}` — empty, no
+matter what was actually in the folder. Root cause: this plugin uses
+Joomla's modern `SubscriberInterface`/event-object system throughout,
+and under that system a plain `return $value;` from an event listener
+is a legacy backward-compatibility shim that Joomla's own docs say may
+disappear in Joomla 6 — it wasn't reliably capturing the method's
+return value at all. Confirmed by checking the endpoint's raw JSON
+response directly on a live install, not assumed from reading the code.
+Fixed by setting the result on the event object instead
+(`$event->addResult()`), matching Joomla's own official `com_ajax`
+plugin example precisely, including its defensive check for whether the
+dispatched event actually supports that method. If you're building your
+own `onAjax*` handler on a modern-style plugin, this is the thing to get
+right up front — it produces no error, no warning, just a quietly empty
+response that's easy to misdiagnose as a folder/permission problem
+instead of a result-passing one.
+
+Worth knowing what's actually enforced here, since this endpoint is
+reachable by anyone who can construct the URL, not just by clicking the
+button:
+
+- **Permission-gated**: requires the logged-in user to have `core.edit`
+  on `com_content` — any Author/Editor-level user, not just Super
+  Users. If you want it tighter for your site, that's a one-line change
+  in `onAjaxChaosloupeBrowse()`.
+- **Path-traversal defended, and actually tested against real attack
+  vectors** during development — not just written and assumed correct.
+  Resolves every request to a real, canonical filesystem path and
+  confirms it's still inside the images root before touching it, which
+  also correctly blocks symlinks that point outside that root (verified
+  directly, not just reasoned about). One real bug was found and fixed
+  during that testing: an early version used a bare string-prefix check
+  for the containment boundary, which incorrectly allowed a sibling
+  directory that merely shared a name prefix (`../images-secret`
+  resolves to a path that literally starts with the same characters as
+  `.../images`, even though it's a completely different folder). Fixed
+  by requiring an exact match or a match followed by a path separator,
+  not a bare prefix.
+- **Capped at 200 files per folder**, to keep the picker responsive on a
+  large image library rather than trying to render everything at once.
+- **Only lists formats your site's own Media Manager settings already
+  allow** — see the SVG section below.
+- File and folder names are rendered in the picker via `textContent`/DOM
+  APIs, not raw HTML interpolation, even though they're already
+  constrained to real filesystem entries — cheap extra safety that
+  doesn't rely on that constraint being the only thing standing between
+  a crafted filename and the page.
+
+If the endpoint is ever unreachable — plugin disabled, permission
+denied, network hiccup — the editor button's Browse feature fails
+gracefully and manual URL entry keeps working exactly as it always has.
+
+## SVG support
+
+SVG works fine as a regular content image throughout the viewer —
+zooming, panning, the filmstrip, downloading — since it's just rendered
+via `<img src>` like any other format, which browsers treat as a
+sandboxed static image regardless of what the file contains.
+
+Two places specifically special-case SVG rather than just hoping it
+behaves like a raster image:
+
+- **Watermarked downloads skip SVG content images entirely**, falling
+  back to a clean download instead, regardless of the watermark/download
+  settings. Compositing a watermark means drawing onto a `<canvas>`,
+  which has real sizing-correctness risk for SVG sources (intrinsic
+  dimensions aren't guaranteed the way they are for raster formats — the
+  same issue documented for SVG watermark *logos* below). Even if that
+  went perfectly, canvas export is always raster, which would throw away
+  the entire point of the file being a vector image. Not worth the risk
+  either way.
+- **The print feature's popup-blocked fallback skips SVG sources.**
+  Normally, if a print popup is blocked, this plugin falls back to
+  opening the image directly in a new tab. For everything except SVG,
+  that's inert — the browser just displays it. But navigating *directly*
+  to an SVG file (as opposed to referencing it via `<img>`, which is
+  what the primary print path always does) makes the browser treat it as
+  the top-level document, and SVG files can contain embedded
+  `<script>` tags that *do* execute in that context. Given this plugin
+  may end up used on sites where not every image was vetted by someone
+  careful, that's a real gap worth closing rather than a theoretical
+  one — so for SVG specifically, this fallback shows a message asking to
+  allow popups instead of opening the file directly.
+- **Whether SVG appears in the editor button's Browse picker at all
+  mirrors your site's own Media Manager settings** (Content → Media →
+  Options → "Legal Image Extensions"), rather than this plugin deciding
+  independently. If you've already opted into SVG uploads site-wide,
+  the picker offers SVG too, consistent with a decision you've already
+  made. If you haven't, it doesn't — regardless of what this plugin's
+  own author thinks about the risk. That setting is also intersected
+  with a hardcoded safe list on this plugin's side, so a site
+  configuration containing something unexpected in that field can't
+  expand what the picker will ever serve beyond formats actually
+  accounted for.
+
+The watermark *image* fields (both the global one in the Watermark tab
+and the per-image `data-enlarge-watermark-image` override) remain
+JPG/PNG only, unaffected by any of the above — that's a separate
+restriction, for a different reason (the same canvas-compositing
+concern, applied to the watermark logo itself rather than the content
+image), not something this SVG support changes.
+
 ## Notes and known limitations
 
+- **The full viewer only initializes on pages that actually have an
+  enlargeable image.** Most pages on a typical site won't have one, and
+  building the modal DOM/listeners for nothing on every single page load
+  was pure waste. This does *not* break support for images added later
+  via AJAX/JS-rendered content: on a page with zero matches at load time,
+  a lightweight observer watches for one to appear and boots the real
+  viewer the moment it does, rather than skipping initialization forever.
 - **`data-enlarge-src`/`data-enlarge-srcset` are resolved against the
   Joomla site root, not the current page's URL.** Revised explanation —
   an earlier version of this fix resolved these against the *current

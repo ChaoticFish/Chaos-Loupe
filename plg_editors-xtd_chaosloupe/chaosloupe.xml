@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="plugin" group="editors-xtd" method="upgrade">
+    <name>PLG_EDITORS-XTD_CHAOSLOUPE</name>
+    <author>Chaotic Fish Design Studio</author>
+    <creationDate>2026-08</creationDate>
+    <copyright>Copyright (C) 2026 Chaotic Fish Design Studio. All rights reserved.</copyright>
+    <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
+    <authorEmail>hello@chaoticfishdesign.com</authorEmail>
+    <authorUrl>https://chaoticfishdesign.com</authorUrl>
+    <version>1.4.0</version>
+    <description>PLG_EDITORS-XTD_CHAOSLOUPE_XML_DESCRIPTION</description>
+
+    <namespace path="src">ChaoticFishDesign\Plugin\EditorsXtd\ChaosLoupe</namespace>
+
+    <files>
+        <folder plugin="chaosloupe">services</folder>
+        <folder>src</folder>
+    </files>
+
+    <media destination="plg_editors_xtd_chaosloupe" folder="media">
+        <folder>js</folder>
+        <folder>css</folder>
+    </media>
+
+    <languages folder="language">
+        <language tag="en-GB">en-GB/plg_editors-xtd_chaosloupe.ini</language>
+        <language tag="en-GB">en-GB/plg_editors-xtd_chaosloupe.sys.ini</language>
+    </languages>
+</extension>

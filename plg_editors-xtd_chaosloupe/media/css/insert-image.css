@@ -1,0 +1,45 @@
+.cl-insert-backdrop { position: fixed; inset: 0; background: rgba(10, 10, 12, 0.75); display: flex; align-items: center; justify-content: center; z-index: 100000; }
+.cl-insert-modal { background: #1d1a14; color: #efe9dd; padding: 24px; border-radius: 8px; width: 760px; max-width: 94vw; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.cl-insert-modal h2 { margin: 0 0 16px; font-size: 17px; font-weight: 600; color: rgba(239, 233, 221, 0.8); }
+.cl-field { display: block; margin-bottom: 14px; font-size: 13px; }
+.cl-field span { display: block; margin-bottom: 4px; color: rgba(239, 233, 221, 0.8); }
+.cl-field em { color: #e2a33d; font-style: normal; }
+.cl-field input { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.05); color: #efe9dd; font-size: 14px; }
+.cl-field input:focus { outline: 2px solid #e2a33d; outline-offset: 1px; }
+.cl-field input.is-invalid { border-color: #c1443a; }
+.cl-field-error { color: #e08b83; display: block; font-size: 11.5px; margin-top: 4px; min-height: 14px; }
+.cl-advanced { margin: 4px 0 14px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 2px 12px; background: black; }
+.cl-advanced-grid { column-gap: 16px; display: grid; grid-template-columns: 1fr 1fr; }
+.cl-advanced-grid .cl-field { min-width: 0; }
+@media (max-width: 480px) {
+  .cl-advanced-grid { grid-template-columns: 1fr; }
+}
+.cl-advanced[open] { padding-bottom: 10px; }
+.cl-advanced summary { cursor: pointer; padding: 8px 0; font-size: 12.5px; color: rgba(239, 233, 221, 0.65); user-select: none; }
+.cl-advanced summary:hover { color: rgba(239, 233, 221, 0.9); }
+.cl-advanced .cl-field { margin-bottom: 10px; }
+.cl-insert-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.cl-btn { padding: 8px 18px; border-radius: 6px; border: 0; cursor: pointer; font-size: 13px; font-weight: 500; }
+.cl-btn-cancel { background: transparent; color: rgba(239, 233, 221, 0.7); }
+.cl-btn-cancel:hover { color: #efe9dd; }
+.cl-btn-insert { background: #e2a33d; color: #15130f; font-weight: 600; }
+.cl-btn-insert:hover { background: #eab558; }
+.cl-editor-toast { background: #1d1a14; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); color: #efe9dd; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px; left: 50%; max-width: 340px; opacity: 0; padding: 12px 18px; pointer-events: none; position: fixed; top: 24px; transform: translate(-50%, -12px); transition: opacity 0.2s ease, transform 0.2s ease; z-index: 100001; }
+.cl-editor-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.cl-editor-toast.is-error { background: #4a2420; border: 1px solid rgba(224, 139, 131, 0.4); }
+.cl-field-row { align-items: stretch; display: flex; gap: 8px; }
+.cl-field-row input { flex: 1; }
+.cl-btn-browse { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 5px; color: rgba(239, 233, 221, 0.75); cursor: pointer; flex: none; font-size: 12px; padding: 0 12px; white-space: nowrap; }
+.cl-btn-browse:hover { background: rgba(255, 255, 255, 0.12); color: #efe9dd; }
+.cl-browse-panel { display: flex; flex-direction: column; gap: 12px; min-height: 220px; }
+.cl-browse-header { align-items: center; display: flex; gap: 10px; }
+.cl-browse-breadcrumb { color: rgba(239, 233, 221, 0.6); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-browse-status { color: rgba(239, 233, 221, 0.6); font-size: 13px; margin: 0; padding: 24px 0; text-align: center; }
+.cl-browse-status.is-error { color: #e08b83; }
+.cl-browse-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-height: 460px; overflow-y: auto; padding-right: 4px; }
+.cl-browse-item { align-items: center; background: rgba(255, 255, 255, 0.04); border: 1px solid transparent; border-radius: 6px; color: rgba(239, 233, 221, 0.85); cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; }
+.cl-browse-item:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(226, 163, 61, 0.4); }
+.cl-browse-item:focus-visible { outline: 2px solid #e2a33d; outline-offset: 1px; }
+.cl-browse-item img { border-radius: 4px; height: 112px; object-fit: cover; width: 100%; }
+.cl-browse-icon { font-size: 48px; height: 112px; line-height: 112px; }
+.cl-browse-label { font-size: 12px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; width: 100%; }

@@ -9,9 +9,12 @@ namespace ChaoticFishDesign\Plugin\System\ChaosLoupe\Extension;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Event\Result\ResultAwareInterface;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Event\Event;
 use Joomla\Event\SubscriberInterface;
 
 /**
@@ -46,7 +49,183 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
     {
         return [
             'onBeforeCompileHead' => 'onBeforeCompileHead',
+            'onAjaxChaosloupeBrowse' => 'onAjaxChaosloupeBrowse',
         ];
+    }
+
+    /**
+     * com_ajax bridge for the editor button's "Browse" picker: lists
+     * image files/folders under the site's images directory.
+     *
+     * Reachable at:
+     *   administrator/index.php?option=com_ajax&plugin=chaosloupeBrowse&format=json&path=...
+     *
+     * Hosted on this system plugin rather than the editors-xtd plugin
+     * deliberately - the "system" plugin group is reliably loaded on
+     * every single Joomla request, front and admin. I'm not confident
+     * the "editors-xtd" group is generically loaded for an arbitrary
+     * com_ajax request the same way (it's normally only invoked via the
+     * specific onEditorButtonsSetup event during editor rendering), and
+     * given this project's history with assuming Joomla plugin-loading
+     * behavior that turned out to need a live install to actually
+     * confirm, I'd rather build on the mechanism I'm certain about.
+     *
+     * Deliberately built on plain PHP filesystem functions (scandir,
+     * realpath, pathinfo) rather than Joomla's Filesystem abstraction
+     * classes. This is a small, fully-bounded task - list entries in one
+     * directory under a known root - where the extra abstraction doesn't
+     * buy correctness, and every additional Joomla-specific class name
+     * is one more thing that could be subtly wrong without a live
+     * install to verify it against.
+     *
+     * Access control: this endpoint is reachable by constructing the URL
+     * directly, not just by clicking the button in the editor - the
+     * check below has to actually gate on the logged-in user's
+     * permissions, not just assume only the editor button will call it.
+     *
+     * FIX HISTORY: the first version of this method had a plain `()`
+     * signature and did `return $result;` to hand back its data - the
+     * legacy JPlugin convention, where Joomla's old dispatcher collected
+     * listener return values automatically. This plugin uses the modern
+     * SubscriberInterface/event-object system throughout, and under that
+     * system a bare `return` is a backward-compatibility shim Joomla's
+     * own docs explicitly say may disappear in Joomla 6 - which is
+     * exactly what happened: com_ajax's response came back as
+     * {"success":true,"data":[]} every time, regardless of what this
+     * method actually computed, confirmed via the raw JSON response on a
+     * real install rather than assumed. Fixed by setting the result on
+     * the event object instead (`$event->addResult()`), matching
+     * Joomla's own official com_ajax plugin example exactly - including
+     * its defensive ResultAwareInterface check, since com_ajax may
+     * dispatch either a concrete event class or a GenericEvent depending
+     * on context, and only some guarantee addResult() exists.
+     *
+     * @param   Event  $event  The event to set the result on.
+     *
+     * @return  void
+     *
+     * @throws  \Exception  On invalid input or insufficient permission.
+     */
+    public function onAjaxChaosloupeBrowse(Event $event)
+    {
+        $app  = $this->getApplication();
+        $user = $app->getIdentity();
+
+        if (!$user || $user->guest || !$user->authorise('core.edit', 'com_content')) {
+            throw new \Exception('Not authorised.', 403);
+        }
+
+        $imagesRoot = realpath(JPATH_ROOT . '/images');
+
+        if ($imagesRoot === false) {
+            throw new \Exception('Images folder not found.', 404);
+        }
+
+        $requestedPath = trim((string) $app->getInput()->getString('path', ''), '/');
+
+        // Resolve to a real, canonical path and confirm it's still
+        // inside the images root before touching it - blocks path
+        // traversal (../../ etc) regardless of what was passed in.
+        //
+        // The boundary check requires an exact match OR a match followed
+        // by a path separator - not a bare string prefix. A bare prefix
+        // check (strpos($target, $imagesRoot) !== 0) would incorrectly
+        // allow a sibling directory that merely shares a name prefix,
+        // e.g. requesting "../images-secret" resolves to
+        // ".../images-secret", which literally starts with the string
+        // ".../images" as characters even though it's a completely
+        // different directory outside the images folder. Confirmed this
+        // was a real, exploitable gap via a standalone test against a
+        // deliberately-crafted sibling directory before fixing it here.
+        $target = realpath($imagesRoot . ($requestedPath !== '' ? '/' . $requestedPath : ''));
+        $withinRoot = $target !== false
+            && ($target === $imagesRoot || strpos($target, $imagesRoot . DIRECTORY_SEPARATOR) === 0);
+
+        if (!$withinRoot) {
+            throw new \Exception('Invalid path.', 400);
+        }
+
+        if (!is_dir($target) || !is_readable($target)) {
+            throw new \Exception('Folder not readable.', 400);
+        }
+
+        // Mirror the site's own "Legal Image Extensions" setting
+        // (Content -> Media -> Options) rather than deciding independently
+        // whether to offer a format like SVG. If the site owner has
+        // already opted into SVG site-wide through that setting, this
+        // picker offers it too; if they haven't, it doesn't - staying
+        // consistent with a decision they've already made rather than an
+        // independent one of our own. Intersected with our own safe list
+        // as a ceiling, so a site's config containing something
+        // unexpected can't expand what this endpoint will serve beyond
+        // formats we've actually accounted for.
+        $ourSafeExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+        $mediaParams = ComponentHelper::getParams('com_media');
+        $siteExtensions = array_map(
+            'strtolower',
+            array_map('trim', explode(',', (string) $mediaParams->get('image_extensions', 'bmp,gif,jpg,jpeg,png,webp')))
+        );
+        $allowedExtensions = array_intersect($ourSafeExtensions, $siteExtensions);
+
+        $folders = [];
+        $files   = [];
+        $fileLimit = 200;
+        $truncated = false;
+
+        foreach (scandir($target) as $entry) {
+            // Skip ".", "..", and dotfiles (.htaccess, .DS_Store, etc).
+            if ($entry === '' || $entry[0] === '.') {
+                continue;
+            }
+
+            $fullPath     = $target . '/' . $entry;
+            $relativePath = $requestedPath !== '' ? $requestedPath . '/' . $entry : $entry;
+
+            if (is_dir($fullPath)) {
+                $folders[] = ['name' => $entry, 'path' => $relativePath];
+                continue;
+            }
+
+            if (count($files) >= $fileLimit) {
+                $truncated = true;
+                continue;
+            }
+
+            $extension = strtolower((string) pathinfo($entry, PATHINFO_EXTENSION));
+
+            if (in_array($extension, $allowedExtensions, true)) {
+                // Encode each path segment individually, not the whole
+                // path at once - that would also encode the "/"
+                // separators we want to keep. A filename with a space or
+                // other special character would otherwise produce a
+                // malformed URL.
+                $encodedSegments = array_map('rawurlencode', explode('/', $relativePath));
+
+                $files[] = [
+                    'name' => $entry,
+                    'path' => $relativePath,
+                    'url'  => Uri::root() . 'images/' . implode('/', $encodedSegments),
+                ];
+            }
+        }
+
+        usort($folders, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
+        usort($files, static fn ($a, $b) => strcasecmp($a['name'], $b['name']));
+
+        $result = [
+            'path'      => $requestedPath,
+            'folders'   => $folders,
+            'files'     => $files,
+            'truncated' => $truncated,
+        ];
+
+        if ($event instanceof ResultAwareInterface) {
+            $event->addResult($result);
+        } else {
+            $existing = $event->getArgument('result', []);
+            $existing[] = $result;
+            $event->setArgument('result', $existing);
+        }
     }
 
     /**
@@ -135,6 +314,8 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
             'highResAttribute'    => (string) $params->get('highres_attribute', 'data-enlarge-src'),
             'highResSrcsetAttribute' => (string) $params->get('highres_srcset_attribute', 'data-enlarge-srcset'),
             'highResSizesAttribute'  => (string) $params->get('highres_sizes_attribute', 'data-enlarge-sizes'),
+            'watermarkAttribute'     => (string) $params->get('watermark_attribute', 'data-enlarge-watermark'),
+            'watermarkImageAttribute' => (string) $params->get('watermark_image_attribute', 'data-enlarge-watermark-image'),
             'deepLinkKey'         => (string) $params->get('deep_link_key', 'cs-img'),
 
             'enableZoom'          => (bool) (int) $params->get('enable_zoom', 1),
@@ -143,6 +324,9 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
             'enableDownload'      => (bool) (int) $params->get('enable_download', 1),
             'enableRotate'        => (bool) (int) $params->get('enable_rotate', 1),
             'enableShareLink'     => (bool) (int) $params->get('enable_share_link', 1),
+            'enableNativeShare'   => (bool) (int) $params->get('enable_native_share', 1),
+            'enablePrint'         => (bool) (int) $params->get('enable_print', 1),
+            'enableStructuredData' => (bool) (int) $params->get('enable_structured_data', 0),
             'enableLazyLoad'      => (bool) (int) $params->get('enable_lazy_load', 1),
             'downloadWatermarked' => (bool) (int) $params->get('download_watermarked', 1),
             'enableKeyboardNav'   => (bool) (int) $params->get('enable_keyboard_nav', 1),
@@ -189,6 +373,7 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
                 'rotateRight' => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_ROTATE_RIGHT'),
                 'copyLink'    => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_COPY_LINK'),
                 'linkCopied'  => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_LINK_COPIED'),
+                'print'       => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_PRINT'),
                 'play'        => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_PLAY'),
                 'pause'       => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_PAUSE'),
                 'exif'        => Text::_('PLG_SYSTEM_CHAOSLOUPE_JS_EXIF'),
