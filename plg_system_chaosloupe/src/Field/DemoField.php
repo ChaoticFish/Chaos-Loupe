@@ -3,6 +3,7 @@
 /**
  * @package     ChaoticFishDesign.Plugin.System.ChaosLoupe
  * @subpackage  src.Field
+ * @version     1.8.4
  */
 
 namespace ChaoticFishDesign\Plugin\System\ChaosLoupe\Field;

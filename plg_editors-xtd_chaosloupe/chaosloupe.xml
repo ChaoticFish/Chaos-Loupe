@@ -2,12 +2,12 @@
 <extension type="plugin" group="editors-xtd" method="upgrade">
     <name>PLG_EDITORS-XTD_CHAOSLOUPE</name>
     <author>Chaotic Fish Design Studio</author>
-    <creationDate>2026-08</creationDate>
+    <creationDate>2026-11</creationDate>
     <copyright>Copyright (C) 2026 Chaotic Fish Design Studio. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <authorEmail>hello@chaoticfishdesign.com</authorEmail>
     <authorUrl>https://chaoticfishdesign.com</authorUrl>
-    <version>1.4.1</version>
+    <version>1.8.4</version>
     <description>PLG_EDITORS-XTD_CHAOSLOUPE_XML_DESCRIPTION</description>
 
     <namespace path="src">ChaoticFishDesign\Plugin\EditorsXtd\ChaosLoupe</namespace>
@@ -19,8 +19,26 @@
 
     <media destination="plg_editors_xtd_chaosloupe" folder="media">
         <folder>js</folder>
-        <folder>css</folder>
     </media>
+
+    <config>
+        <fields name="params">
+            <fieldset name="basic">
+                <field name="alt_nudge" type="radio" layout="joomla.form.field.radio.switcher" label="PLG_EDITORS-XTD_CHAOSLOUPE_ALT_NUDGE_LABEL" description="PLG_EDITORS-XTD_CHAOSLOUPE_ALT_NUDGE_DESC" default="1" filter="integer">
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+                <field name="copy_button" type="radio" layout="joomla.form.field.radio.switcher" label="PLG_EDITORS-XTD_CHAOSLOUPE_COPY_BUTTON_LABEL" description="PLG_EDITORS-XTD_CHAOSLOUPE_COPY_BUTTON_DESC" default="1" filter="integer">
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+                <field name="caption_from_file" type="radio" layout="joomla.form.field.radio.switcher" label="PLG_EDITORS-XTD_CHAOSLOUPE_CAPTION_FROM_FILE_LABEL" description="PLG_EDITORS-XTD_CHAOSLOUPE_CAPTION_FROM_FILE_DESC" default="1" filter="integer">
+                    <option value="0">JNO</option>
+                    <option value="1">JYES</option>
+                </field>
+            </fieldset>
+        </fields>
+    </config>
 
     <languages folder="language">
         <language tag="en-GB">en-GB/plg_editors-xtd_chaosloupe.ini</language>

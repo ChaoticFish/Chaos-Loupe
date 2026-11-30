@@ -1,6 +1,6 @@
 # Chaos Loupe — Insert Image (Editor Button)
 
-A Joomla 6.x editors-xtd plugin. Adds a "Chaos Loupe" button below the
+A Joomla 5/6 editors-xtd plugin. Adds a "Chaos Loupe" button below the
 article editor that inserts an `<img>` tag already tagged with the
 `data-enlarge*` attributes the [Chaos Loupe system plugin](../plg_system_chaosloupe)
 looks for — filled in through a small form instead of hand-writing HTML.
@@ -9,53 +9,23 @@ This is a **separate, companion plugin** to `plg_system_chaosloupe`, not
 a feature bolted onto it — Joomla editor buttons are their own plugin
 group (`editors-xtd`) and install/enable independently.
 
-## How confident is this build?
+> **1.6.0** ships inside the `pkg_chaosloupe` package. See the package README for the changelog.
 
-Worth being upfront about, since this is exactly the area flagged
-earlier in development as the least certain part of the whole project:
+## How it is wired
 
-- **Fixed bug, found via real-world testing**: the first shipped version
-  registered the JS action with `registerScript()` alone — mirroring
-  Joomla's own official docs example verbatim. That turned out to be
-  incomplete: `registerScript()` only adds an asset to Joomla's known-
-  assets registry, it doesn't attach a `<script>` tag to the page by
-  itself. Result: the file never loaded, and clicking the button threw
-  `Uncaught Error: Handler for "chaosloupe-insert" action not found` in
-  the console. Fixed by switching to `registerAndUseScript()`, confirmed
-  against several independent copies of Joomla's Web Asset Manager
-  documentation after the actual error message pointed at the cause —
-  not fixed speculatively. Worth knowing that the official docs example,
-  followed exactly, produces a button that doesn't work.
-- **Second fix, round 2**: after the first fix, the script *still*
-  didn't load — Network tab confirmed `insert-image.css` requested
-  fine while `insert-image.js` never appeared at all. Cause: the
-  script's asset URI omitted the `media/` prefix
-  (`'plg_editors_xtd_chaosloupe/js/insert-image.js'`), copied verbatim
-  from Joomla's docs example. That short form appears to only resolve
-  for extensions shipping their own `joomla.asset.json` manifest
-  declaring it as a known alias — which neither Joomla's example nor
-  this plugin does. Fixed by using the same explicit `media/`-prefixed
-  path already proven to work for the paired stylesheet and throughout
-  the system plugin. Two real bugs found in the same handful of lines,
-  both traceable directly to following Joomla's own official example
-  literally — worth knowing if you're writing an editors-xtd plugin
-  yourself from that doc.
-- **The PHP side otherwise (event name, `Button` class) is based
-  directly on Joomla's official 6.1 developer documentation**, fetched
-  and verified while building this rather than recalled from memory.
-  Good confidence here.
-- **The one still-unverified piece**: whether the third argument to `new
-  Button(...)` (used to pass the system plugin's configured attribute
-  names through to the JS side) is actually delivered to *custom*
-  registered actions the same way Joomla's docs show it working for the
-  built-in `insert` action. I couldn't test this against a live Joomla
-  install. The JS defends against this being wrong with hardcoded
-  fallback defaults matching the system plugin's own defaults — so
-  **the button will insert working markup either way** — but if you
-  customize the system plugin's attribute names and this button doesn't
-  pick them up, that's the next thing to check.
-- Everything else (the modal form, markup building, escaping) is plain
-  vanilla JS/CSS with no Joomla-specific uncertainty.
+- The JS action is registered with `registerAndUseScript()` using the full
+  `media/plg_editors_xtd_chaosloupe/js/insert-image.js` path. (`registerScript()`
+  alone doesn't output the script, and the short asset path only resolves for
+  extensions that ship a `joomla.asset.json`; both were real bugs in early builds.)
+- The third argument to `new Button(...)` is the button's options. Joomla
+  serialises it into the button's `data-joomla-editor-button-options` attribute and
+  passes it to the registered JS action as its second argument. Checked against the
+  Joomla 5.4 and 6.3 source (`Editor/Button/Button.php` and
+  `layouts/joomla/editors/buttons/button.php`). It carries the attribute names from
+  the system plugin's settings; the JS falls back to the default names if they are
+  missing.
+- Since 1.6.0 those attribute names are read from the database, so a custom set of
+  names still applies when the system plugin is switched off.
 
 Please test on a staging site before production use, same as with any
 new extension — but especially this one.
@@ -70,7 +40,13 @@ new extension — but especially this one.
    button support) — the "Chaos Loupe" button appears below the editor
    toolbar.
 
-## Using it
+## 1.8.0 additions
+
+Alt-text nudge, caption prefilled from the file's IPTC title (JPEG in `images/`, via the system plugin's `onAjaxChaosloupeMeta`), a Copy tag button, and a Shrinkray hint on the zoom fields. Each of the first three has an on/off switch in this plugin's settings.
+
+## Using it (1.7.0 popup)
+
+The popup was rebuilt in 1.7.0: sections for Image, Zoom image, Watermark and Gallery and size, a live tag preview, and a gallery builder (tick *Build a gallery*, add several images under one group). Browse opens the Media Manager first, with a **Simple picker** fallback. New fields: Alt text, figure/figcaption wrapper, width/height + lazy loading, and a per-image watermark choice including *None* (`data-enlarge-watermark="none"`). The notes below describe the fields; the older "Advanced" collapsing no longer applies.
 
 Click the button, fill in:
 
@@ -259,7 +235,6 @@ plg_editors-xtd_chaosloupe/
 ├─ chaosloupe.xml              Manifest
 ├─ services/provider.php       DI service provider
 ├─ src/Extension/ChaosLoupe.php  Registers the button (onEditorButtonsSetup)
-├─ media/js/insert-image.js    Modal + markup insertion (custom JS action)
-├─ media/css/insert-image.css  Modal styling
+├─ media/js/insert-image.js    Popup (CSS injected as #clp-style) + markup insertion
 └─ language/en-GB/*.ini        Admin + button label strings
 ```

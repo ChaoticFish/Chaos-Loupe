@@ -1,8 +1,10 @@
-# Chaos Loupe — Joomla 6.x System Plugin
+# Chaos Loupe — Joomla 5/6 System Plugin
 
 A dependency-free, click-to-enlarge image viewer: zoom + pan, fullscreen,
 watermark overlay (text or image), download (clean or watermarked), blurred
 modal backdrop, and gallery navigation across grouped images.
+
+> **1.8.4** ships inside the `pkg_chaosloupe` package. See the package README for the changelog.
 
 ## Branding
 
@@ -89,6 +91,15 @@ stronger signal. Text is only used as a fallback when no image override
 is present (or when the image override isn't a valid JPG/PNG — an
 invalid one is silently ignored rather than breaking the page, falling
 through to text or the global config).
+
+**No watermark on one image:** set `data-enlarge-watermark="none"` and that
+image shows no watermark and downloads clean, even when the site-wide
+watermark is on. `none` wins over a watermark image attribute on the same
+image.
+
+```html
+<img src="thumb.jpg" data-enlarge="true" data-enlarge-watermark="none">
+```
 
 Both overrides are deliberately independent of the Watermark tab's
 on/off toggle — an image carrying either attribute shows its own
@@ -300,16 +311,29 @@ menu:23 | watermark_enabled=1 | watermark_text=Press use only
 category:12,15 | gallery_transition=fade | accent_color=#e2a33d
 ```
 
-**Supported keys** (a curated subset of the full settings — the ones
-most likely to reasonably differ page-to-page, not everything):
-`watermark_enabled`, `watermark_text`, `watermark_position`,
-`gallery_transition`, `accent_color`, `backdrop_opacity`,
-`backdrop_blur`, `enable_download`, `enable_slideshow`, `enable_exif`.
+**Supported keys** (a curated set, not every global setting). Values outside
+a setting's own range, or of the wrong kind, are ignored:
+
+- On/off (`1`/`0`, `true`/`false`, `yes`/`no`, `on`/`off`): `watermark_enabled`,
+  `enable_download`, `download_watermarked`, `enable_slideshow`, `enable_exif`,
+  `enable_zoom`, `enable_fullscreen`, `enable_rotate`, `enable_share_link`,
+  `enable_native_share`, `enable_print`, `enable_filmstrip`, `enable_swipe`,
+  `enable_keyboard_nav`, `loop_gallery`, `close_on_backdrop`.
+- Text and choices: `watermark_text`, `watermark_position`
+  (`top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`),
+  `gallery_transition` (`step`, `fade`, `slide`).
+- Colors (hex): `accent_color`, `spinner_color`.
+- Numbers: `backdrop_opacity` (0-1), `backdrop_blur` (0-40),
+  `animation_speed` (0-1000), `gallery_transition_speed` (0-1000),
+  `slideshow_interval` (1000-30000), `max_zoom` (1.5-10),
+  `watermark_opacity` (0.05-1), `watermark_size` (5-80), `watermark_margin` (0-200).
+
 Unrecognized keys are silently ignored rather than erroring, so a typo
 just has no effect instead of breaking the page.
 
 **Category matching is best-effort and currently only recognizes core
-Joomla content (com_content)** article and category pages — category ID
+Joomla content (com_content)** article and category pages (an article
+page matches on the article's own category) — category ID
 isn't a concept every component shares, so third-party components with
 their own category systems won't match a `category:` rule. Menu-item
 matching works for any page reached through a Joomla menu item,
@@ -475,21 +499,11 @@ image), not something this SVG support changes.
 - **External dependencies**: the plugin itself (the front-end viewer and
   the editor button) loads nothing from outside your Joomla site — no
   CDN scripts, no external fonts. The bundled Demo tab/page is the one
-  exception, and even there, only partially: it pulls its sample photos
-  from picsum.photos (a placeholder-image service), which requires
-  internet access to view. Its fonts (Fraunces, Inter, IBM Plex Mono, all
-  SIL Open Font License) are self-hosted as base64 data URIs directly in
-  `media/demo/index.html` rather than loaded from Google Fonts — no
-  request to Google is made when viewing the demo. The original `.woff2`
-  files and license texts are also kept as-is under
-  `media/demo/fonts/` for attribution/provenance, even though the demo
-  page itself uses its own embedded copies; that's intentional
-  duplication, not a bug. One small fidelity tradeoff from self-hosting:
-  Google's version of Fraunces is a variable font with an optical-size
-  axis that adjusts letterforms continuously between display and text
-  sizes; the self-hosted version uses fixed weights (400/600/700)
-  instead, trading that subtlety for a much simpler bundle. Won't be
-  noticeable outside a side-by-side comparison.
+  exception: it pulls its sample photos from picsum.photos (a
+  placeholder-image service) and its fonts (Caveat, Atkinson Hyperlegible,
+  Space Mono, all SIL Open Font License) from Google Fonts, so it needs
+  internet access to display as designed. Nothing is loaded from outside
+  your site unless you open the Demo tab.
 - **Watermark image format is restricted to JPG/PNG, enforced server-side**:
   the `type="media"` field Joomla provides has no way to filter selection
   down to specific extensions (only broad categories like "images"), so it

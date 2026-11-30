@@ -3,6 +3,7 @@
 /**
  * @package     ChaoticFishDesign.Plugin.EditorsXtd.ChaosLoupe
  * @subpackage  src.Extension
+ * @version     1.8.4
  */
 
 namespace ChaoticFishDesign\Plugin\EditorsXtd\ChaosLoupe\Extension;
@@ -11,9 +12,16 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Editor\Button\Button;
 use Joomla\CMS\Event\Editor\EditorButtonsSetupEvent;
+use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Helper\MediaHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\CMS\Router\Route;
+use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
+use Joomla\Database\ParameterType;
 use Joomla\Event\SubscriberInterface;
 use Joomla\Registry\Registry;
 
@@ -29,31 +37,11 @@ use Joomla\Registry\Registry;
  * enabled on the front end, the data-attributes it writes are inert -
  * they're only meaningful together.
  *
- * FIX HISTORY: the first version of this file registered the JS action
- * with registerScript() alone, mirroring Joomla's own official docs
- * example verbatim. That turned out not to be enough - registerScript()
- * only adds an asset to Joomla's known-assets registry, it doesn't
- * output a <script> tag by itself. The result: the file never loaded,
- * and clicking the button threw "Handler for chaosloupe-insert action
- * not found" in the console. Fixed by switching to
- * registerAndUseScript(), confirmed against multiple independent copies
- * of Joomla's own Web Asset Manager documentation, and verified this was
- * the actual cause via the real browser console error rather than
- * assumed. Worth noting since it means the official docs example, taken
- * at face value, produces a button that doesn't work.
- *
- * REMAINING CONFIDENCE NOTE: the onEditorButtonsSetup event and the
- * Button class are taken directly from Joomla's official 6.1 developer
- * documentation, so I have good confidence in that part. The one thing
- * still NOT verified against a live install: whether the third Button
- * constructor argument (used below to pass the system plugin's
- * configured attribute names through) is actually forwarded to *custom*
- * registered JS actions the same way it's documented to work for
- * Joomla's built-in "insert" action. The paired JS file defends against
- * this being wrong with hardcoded fallback defaults matching the system
- * plugin's own defaults, so the button inserts working markup either way
- * - but if attribute names don't reflect a customized system-plugin
- * config, that's the next thing to check.
+ * The button's options (the third Button argument) are the attribute names read from the
+ * system plugin's settings. Joomla serialises them into the button's
+ * data-joomla-editor-button-options attribute and passes them to the registered JS action
+ * as its second argument (checked against the Joomla 5.4 and 6.3 sources); insert-image.js
+ * falls back to the default names if they are missing.
  */
 class ChaosLoupe extends CMSPlugin implements SubscriberInterface
 {
@@ -92,44 +80,18 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
 
         $wa = $this->getApplication()->getDocument()->getWebAssetManager();
 
-        // Registers our custom JS action and declares a dependency on the
-        // Registers AND attaches our custom JS action to this page.
-        // registerScript() alone only adds the asset to Joomla's known-
-        // assets registry - it does NOT output a <script> tag on its own.
-        // That first version of this file used registerScript() alone
-        // (mirroring Joomla's own official docs example verbatim), which
-        // meant the file never actually loaded and the button did nothing
-        // when clicked: Joomla's editor bridge looked for a registered
-        // 'chaosloupe-insert' action and found none, because the script
-        // that registers it had never run. registerAndUseScript() does
-        // both steps in one call. Also declares a dependency on the core
-        // 'editors' asset, which is what makes the 'editor-api' module
-        // (used in insert-image.js) available to import from.
-        //
-        // FIX HISTORY (round 2): the URI here originally omitted the
-        // 'media/' prefix, copied verbatim from Joomla's own docs
-        // example ('plg_editors_xtd_example/example-cat.js'). That short
-        // form appears to only resolve for extensions that ship their
-        // own joomla.asset.json manifest declaring it as a known alias -
-        // which neither Joomla's example nor this plugin does. Without
-        // that manifest, the asset silently never resolved to a
-        // fetchable URL: no console error, no network request, nothing -
-        // confirmed via the Network tab showing insert-image.css (which
-        // already used the explicit 'media/' path) loading fine while
-        // insert-image.js never appeared at all. Fixed by using the same
-        // explicit, always-resolves 'media/' path already proven to work
-        // for the style below and throughout the system plugin.
+        // registerAndUseScript() registers the asset AND outputs it (registerScript() alone
+        // only adds it to the known-assets list). The explicit 'media/' path is required:
+        // the short form only resolves for extensions that ship a joomla.asset.json.
+        // Dependencies: 'editors' provides the editor-api module imported in insert-image.js,
+        // 'joomla.dialog' provides the dialog the Media Manager opens in. The popup's CSS is
+        // injected by the script itself (one <style id="clp-style">), so there is no stylesheet.
         $wa->registerAndUseScript(
             'editor-button.chaosloupe-insert',
             'media/plg_editors_xtd_chaosloupe/js/insert-image.js',
             [],
-            ['type' => 'module'],
-            ['editors']
-        );
-
-        $wa->registerAndUseStyle(
-            'plg_editors_xtd_chaosloupe.style',
-            'media/plg_editors_xtd_chaosloupe/css/insert-image.css'
+            ['type' => 'module', 'version' => 'auto'],
+            ['editors', 'joomla.dialog']
         );
 
         $button = new Button(
@@ -139,10 +101,72 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
                 'icon'   => 'file-add',
                 'action' => 'chaosloupe-insert', // Custom action, handled in insert-image.js.
             ],
-            $this->getSharedAttributeConfig()
+            $this->getButtonOptions()
         );
 
         $subject->add($button);
+    }
+
+    /**
+     * The options handed to the JS action (the third Button argument): the attribute names
+     * from the system plugin's settings, the site root, and what the Media Manager needs.
+     *
+     * @return  array
+     */
+    private function getButtonOptions(): array
+    {
+        return $this->getSharedAttributeConfig() + [
+            'siteRoot'     => Uri::root(),
+            'mediaManager' => $this->getMediaManagerOptions(),
+            'features'     => [
+                'altNudge'    => (bool) (int) $this->params->get('alt_nudge', 1),
+                'copyButton'  => (bool) (int) $this->params->get('copy_button', 1),
+                'captionFile' => (bool) (int) $this->params->get('caption_from_file', 1)
+                    && PluginHelper::isEnabled('system', 'chaosloupe'),
+                'shrinkray'   => PluginHelper::isEnabled('system', 'shrinkray'),
+            ],
+        ];
+    }
+
+    /**
+     * Whether the popup's Browse can open Joomla's Media Manager, and where.
+     *
+     * Only in the administrator, only for a user who may open the Media Manager
+     * (core.manage on com_media), only when the site's Media options list at least one
+     * image extension, and only when the images folder is one of the Media Manager's local
+     * folders. Anything else returns null and the popup uses its built-in picker.
+     *
+     * @return  array|null
+     */
+    private function getMediaManagerOptions(): ?array
+    {
+        $app  = $this->getApplication();
+        $user = $app->getIdentity();
+
+        if (!$app->isClient('administrator') || !$user || !$user->authorise('core.manage', 'com_media')) {
+            return null;
+        }
+
+        $params    = ComponentHelper::getParams('com_media');
+        $imagePath = trim((string) $params->get('image_path', 'images'), '/');
+
+        if (trim((string) $params->get('image_extensions', '')) === '' || $imagePath === '' || str_contains($imagePath, '/')) {
+            return null;
+        }
+
+        if (method_exists(MediaHelper::class, 'isValidLocalDirectory') && !MediaHelper::isValidLocalDirectory($imagePath)) {
+            return null;
+        }
+
+        return [
+            // xhtml=false: the URL travels as JSON, so "&" must stay "&" (not "&amp;"),
+            // otherwise tmpl=component is lost and the iframe shows the full admin.
+            'url'       => Route::_(
+                'index.php?option=com_media&view=media&tmpl=component&mediatypes=0&asset=com_content&author=' . (int) $user->id,
+                false
+            ),
+            'imagePath' => $imagePath,
+        ];
     }
 
     /**
@@ -168,23 +192,54 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
             'watermarkImageAttribute' => 'data-enlarge-watermark-image',
         ];
 
-        $plugin = PluginHelper::getPlugin('system', 'chaosloupe');
+        // Read the system plugin's params straight from the database, so custom attribute
+        // names still apply when that plugin is switched off (PluginHelper::getPlugin()
+        // only sees enabled plugins).
+        $raw = $this->getSystemPluginParams();
 
-        if (!$plugin) {
+        if ($raw === null) {
             return $defaults;
         }
 
-        $params = new Registry($plugin->params ?? '{}');
+        $params = new Registry($raw);
 
         return [
-            'attribute'        => (string) $params->get('attribute', $defaults['attribute']),
-            'groupAttribute'   => (string) $params->get('group_attribute', $defaults['groupAttribute']),
-            'captionAttribute' => (string) $params->get('caption_attribute', $defaults['captionAttribute']),
-            'highResAttribute' => (string) $params->get('highres_attribute', $defaults['highResAttribute']),
-            'srcsetAttribute'  => (string) $params->get('highres_srcset_attribute', $defaults['srcsetAttribute']),
-            'sizesAttribute'   => (string) $params->get('highres_sizes_attribute', $defaults['sizesAttribute']),
-            'watermarkAttribute' => (string) $params->get('watermark_attribute', $defaults['watermarkAttribute']),
-            'watermarkImageAttribute' => (string) $params->get('watermark_image_attribute', $defaults['watermarkImageAttribute']),
+            'attribute'        => ((string) $params->get('attribute', '') ?: $defaults['attribute']),
+            'groupAttribute'   => ((string) $params->get('group_attribute', '') ?: $defaults['groupAttribute']),
+            'captionAttribute' => ((string) $params->get('caption_attribute', '') ?: $defaults['captionAttribute']),
+            'highResAttribute' => ((string) $params->get('highres_attribute', '') ?: $defaults['highResAttribute']),
+            'srcsetAttribute'  => ((string) $params->get('highres_srcset_attribute', '') ?: $defaults['srcsetAttribute']),
+            'sizesAttribute'   => ((string) $params->get('highres_sizes_attribute', '') ?: $defaults['sizesAttribute']),
+            'watermarkAttribute' => ((string) $params->get('watermark_attribute', '') ?: $defaults['watermarkAttribute']),
+            'watermarkImageAttribute' => ((string) $params->get('watermark_image_attribute', '') ?: $defaults['watermarkImageAttribute']),
         ];
+    }
+
+    /**
+     * @return  string|null  The system plugin's params JSON, or null if it isn't installed.
+     */
+    private function getSystemPluginParams(): ?string
+    {
+        try {
+            $db      = Factory::getContainer()->get(DatabaseInterface::class);
+            $type    = 'plugin';
+            $folder  = 'system';
+            $element = 'chaosloupe';
+            $query   = method_exists($db, 'createQuery') ? $db->createQuery() : $db->getQuery(true);
+            $query
+                ->select($db->quoteName('params'))
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('type') . ' = :type')
+                ->where($db->quoteName('folder') . ' = :folder')
+                ->where($db->quoteName('element') . ' = :element')
+                ->bind(':type', $type, ParameterType::STRING)
+                ->bind(':folder', $folder, ParameterType::STRING)
+                ->bind(':element', $element, ParameterType::STRING);
+            $raw = $db->setQuery($query)->loadResult();
+
+            return $raw === null ? null : (string) $raw;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

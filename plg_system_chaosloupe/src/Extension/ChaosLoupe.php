@@ -3,6 +3,7 @@
 /**
  * @package     ChaoticFishDesign.Plugin.System.ChaosLoupe
  * @subpackage  src.Extension
+ * @version     1.8.4
  */
 
 namespace ChaoticFishDesign\Plugin\System\ChaosLoupe\Extension;
@@ -10,10 +11,13 @@ namespace ChaoticFishDesign\Plugin\System\ChaosLoupe\Extension;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Event\Result\ResultAwareInterface;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Database\DatabaseInterface;
+use Joomla\Database\ParameterType;
 use Joomla\Event\Event;
 use Joomla\Event\SubscriberInterface;
 
@@ -50,6 +54,7 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
         return [
             'onBeforeCompileHead' => 'onBeforeCompileHead',
             'onAjaxChaosloupeBrowse' => 'onAjaxChaosloupeBrowse',
+            'onAjaxChaosloupeMeta' => 'onAjaxChaosloupeMeta',
         ];
     }
 
@@ -83,22 +88,10 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
      * check below has to actually gate on the logged-in user's
      * permissions, not just assume only the editor button will call it.
      *
-     * FIX HISTORY: the first version of this method had a plain `()`
-     * signature and did `return $result;` to hand back its data - the
-     * legacy JPlugin convention, where Joomla's old dispatcher collected
-     * listener return values automatically. This plugin uses the modern
-     * SubscriberInterface/event-object system throughout, and under that
-     * system a bare `return` is a backward-compatibility shim Joomla's
-     * own docs explicitly say may disappear in Joomla 6 - which is
-     * exactly what happened: com_ajax's response came back as
-     * {"success":true,"data":[]} every time, regardless of what this
-     * method actually computed, confirmed via the raw JSON response on a
-     * real install rather than assumed. Fixed by setting the result on
-     * the event object instead (`$event->addResult()`), matching
-     * Joomla's own official com_ajax plugin example exactly - including
-     * its defensive ResultAwareInterface check, since com_ajax may
-     * dispatch either a concrete event class or a GenericEvent depending
-     * on context, and only some guarantee addResult() exists.
+     * The result is handed back through the event object (`$event->addResult()`), not a
+     * bare `return`, which is the modern com_ajax convention. com_ajax may dispatch either a
+     * concrete event class or a GenericEvent, so addResult() is only called when the event
+     * implements ResultAwareInterface.
      *
      * @param   Event  $event  The event to set the result on.
      *
@@ -229,6 +222,80 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
     }
 
     /**
+     * com_ajax endpoint for the editor button: the embedded title of one JPEG in /images
+     * (IPTC "Object name", else IPTC "Caption/Abstract"), used to prefill the caption field.
+     * Same permission and path-containment rules as the browse endpoint. Returns {title}.
+     *
+     * @param   Event  $event  The event to set the result on.
+     *
+     * @return  void
+     *
+     * @throws  \Exception  On invalid input or insufficient permission.
+     */
+    public function onAjaxChaosloupeMeta(Event $event)
+    {
+        $app  = $this->getApplication();
+        $user = $app->getIdentity();
+
+        if (!$user || $user->guest || !$user->authorise('core.edit', 'com_content')) {
+            throw new \Exception('Not authorised.', 403);
+        }
+
+        $imagesRoot = realpath(JPATH_ROOT . '/images');
+        $relative   = trim((string) $app->getInput()->getString('file', ''), '/');
+
+        if ($imagesRoot === false || $relative === '') {
+            throw new \Exception('Invalid path.', 400);
+        }
+
+        $file = realpath($imagesRoot . '/' . $relative);
+
+        if ($file === false || strpos($file, $imagesRoot . DIRECTORY_SEPARATOR) !== 0 || !is_file($file) || !is_readable($file)) {
+            throw new \Exception('Invalid path.', 400);
+        }
+
+        $title = '';
+
+        if (\in_array(strtolower((string) pathinfo($file, PATHINFO_EXTENSION)), ['jpg', 'jpeg'], true) && \function_exists('iptcparse')) {
+            $info = [];
+            @getimagesize($file, $info);
+            $iptc = isset($info['APP13']) ? @iptcparse($info['APP13']) : false;
+
+            if (\is_array($iptc)) {
+                foreach (['2#005', '2#120'] as $tag) {
+                    $value = $iptc[$tag][0] ?? '';
+
+                    if (!\is_string($value) || trim($value) === '') {
+                        continue;
+                    }
+
+                    // IPTC text is UTF-8 only when the file says so; most older files are Latin-1.
+                    if (!mb_check_encoding($value, 'UTF-8')) {
+                        $value = mb_convert_encoding($value, 'UTF-8', 'ISO-8859-1');
+                    }
+
+                    $value = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value));
+                    $title = mb_substr($value, 0, 200);
+
+                    if ($title !== '') {
+                        break;
+                    }
+                }
+            }
+        }
+
+        $result = ['title' => $title];
+
+        if ($event instanceof ResultAwareInterface) {
+            $event->addResult($result);
+        } else {
+            $existing = $event->getArgument('result', []);
+            $existing[] = $result;
+            $event->setArgument('result', $existing);
+        }
+    }
+
+    /**
      * Injects CSS/JS and the front-end configuration before the document head is compiled.
      *
      * @return  void
@@ -286,6 +353,14 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
         ) {
             $img = trim((string) $params->get('watermark_image', ''));
 
+            // Joomla's media field stores "images/x.png#joomlaImage://local-images/x.png?width=..&height=..".
+            // Everything from the "#" on is Joomla's own bookkeeping, not part of the file path.
+            $hashPos = strpos($img, '#');
+
+            if ($hashPos !== false) {
+                $img = substr($img, 0, $hashPos);
+            }
+
             // Joomla's core media field has no way to restrict selection to
             // specific extensions (only broad categories like "images"), so
             // whatever the site's Global Configuration allows through -
@@ -296,8 +371,9 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
             // raster formats, so anything else is silently ignored rather
             // than risking a broken or distorted watermark on export.
             $allowedExtensions = ['jpg', 'jpeg', 'png'];
-            $cleanPath = strtok($img, '?'); // defensive: strip any query string before reading the extension
-            $extension = strtolower((string) pathinfo((string) $cleanPath, PATHINFO_EXTENSION));
+            $queryPos  = strpos($img, '?');
+            $img       = $queryPos === false ? $img : substr($img, 0, $queryPos);
+            $extension = strtolower((string) pathinfo($img, PATHINFO_EXTENSION));
 
             if ($img !== '' && in_array($extension, $allowedExtensions, true)) {
                 // Build an absolute URL so the JS can load it (and so canvas
@@ -419,7 +495,7 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
         }
 
         $menuId = $this->getActiveMenuId();
-        $catId  = $this->getActiveCategoryId();
+        $catId  = null; // looked up only if a category rule is actually reached
 
         $lines = preg_split('/\r\n|\r|\n/', $rulesRaw) ?: [];
 
@@ -439,6 +515,10 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
 
             $scopeType = strtolower($m[1]);
             $ids = array_map('intval', explode(',', $m[2]));
+
+            if ($scopeType === 'category' && $catId === null) {
+                $catId = $this->getActiveCategoryId();
+            }
 
             $matches = ($scopeType === 'menu' && $menuId > 0 && in_array($menuId, $ids, true))
                 || ($scopeType === 'category' && $catId > 0 && in_array($catId, $ids, true));
@@ -461,10 +541,55 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
     }
 
     /**
+     * Override keys that are simple on/off switches: rule key => config key.
+     */
+    private const OVERRIDE_BOOLS = [
+        'enable_download'      => 'enableDownload',
+        'download_watermarked' => 'downloadWatermarked',
+        'enable_slideshow'     => 'enableSlideshow',
+        'enable_exif'          => 'enableExif',
+        'enable_zoom'          => 'enableZoom',
+        'enable_fullscreen'    => 'enableFullscreen',
+        'enable_rotate'        => 'enableRotate',
+        'enable_share_link'    => 'enableShareLink',
+        'enable_native_share'  => 'enableNativeShare',
+        'enable_print'         => 'enablePrint',
+        'enable_filmstrip'     => 'enableFilmstrip',
+        'enable_swipe'         => 'enableSwipe',
+        'enable_keyboard_nav'  => 'enableKeyboardNav',
+        'loop_gallery'         => 'loopGallery',
+        'close_on_backdrop'    => 'closeOnBackdrop',
+    ];
+
+    /**
+     * Override keys that are numbers: rule key => [config key, min, max, is integer].
+     * The ranges are the same as the plugin's own settings fields.
+     */
+    private const OVERRIDE_NUMBERS = [
+        'backdrop_opacity'         => ['backdropOpacity', 0, 1, false],
+        'backdrop_blur'            => ['backdropBlur', 0, 40, true],
+        'animation_speed'          => ['animationSpeed', 0, 1000, true],
+        'gallery_transition_speed' => ['galleryTransitionSpeed', 0, 1000, true],
+        'slideshow_interval'       => ['slideshowInterval', 1000, 30000, true],
+        'max_zoom'                 => ['maxZoom', 1.5, 10, false],
+    ];
+
+    /**
+     * Override keys for the watermark's numbers: rule key => [watermark key, min, max, is integer].
+     */
+    private const OVERRIDE_WATERMARK_NUMBERS = [
+        'watermark_opacity' => ['opacity', 0.05, 1, false],
+        'watermark_size'    => ['size', 5, 80, false],
+        'watermark_margin'  => ['margin', 0, 200, true],
+    ];
+
+    /**
      * Applies a single "key=value" override onto the config array. Only
-     * recognised keys have any effect - unknown keys are silently ignored
-     * so a typo in the admin field can't throw a fatal error on the front
-     * end.
+     * recognised keys with a valid value have any effect: unknown keys and
+     * invalid values (a non-number where a number is expected, a colour that
+     * isn't hex, a number outside the setting's own range, and so on) are
+     * silently ignored, so a typo in the admin field can't throw a fatal
+     * error or push a junk value to the front end.
      *
      * @param   array   $config  The config array being built.
      * @param   string  $key     The override key, e.g. "watermark_text".
@@ -474,14 +599,58 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
      */
     private function applyOverrideKey(array $config, string $key, string $value): array
     {
+        if (isset(self::OVERRIDE_BOOLS[$key])) {
+            $bool = $this->parseBool($value);
+
+            if ($bool !== null) {
+                $config[self::OVERRIDE_BOOLS[$key]] = $bool;
+            }
+
+            return $config;
+        }
+
+        if (isset(self::OVERRIDE_NUMBERS[$key])) {
+            [$name, $min, $max, $int] = self::OVERRIDE_NUMBERS[$key];
+            $number = $this->parseNumber($value, $min, $max, $int);
+
+            if ($number !== null) {
+                $config[$name] = $number;
+            }
+
+            return $config;
+        }
+
+        if (isset(self::OVERRIDE_WATERMARK_NUMBERS[$key])) {
+            [$name, $min, $max, $int] = self::OVERRIDE_WATERMARK_NUMBERS[$key];
+            $number = $this->parseNumber($value, $min, $max, $int);
+
+            if ($number !== null) {
+                $config['watermark'][$name] = $number;
+            }
+
+            return $config;
+        }
+
         switch ($key) {
             case 'watermark_enabled':
-                $config['watermark']['enabled'] = (bool) (int) $value;
+            case 'enable_watermark':
+                // enable_watermark is an alias, kept for readability in rules
+                // that only toggle the watermark without changing its text.
+                $bool = $this->parseBool($value);
+
+                if ($bool !== null) {
+                    $config['watermark']['enabled'] = $bool;
+                }
                 break;
 
             case 'watermark_text':
-                $config['watermark']['text'] = $value;
-                $config['watermark']['type'] = 'text';
+                // Plain text only, no control characters, capped at a sane length.
+                $text = trim((string) preg_replace('/[\x00-\x1F\x7F]/u', '', $value));
+
+                if ($text !== '') {
+                    $config['watermark']['text'] = mb_substr($text, 0, 200);
+                    $config['watermark']['type'] = 'text';
+                }
                 break;
 
             case 'watermark_position':
@@ -497,33 +666,15 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
                 break;
 
             case 'accent_color':
-                $config['accentColor'] = $value;
+                if ($this->isHexColor($value)) {
+                    $config['accentColor'] = $value;
+                }
                 break;
 
-            case 'backdrop_opacity':
-                $config['backdropOpacity'] = (float) $value;
-                break;
-
-            case 'backdrop_blur':
-                $config['backdropBlur'] = (int) $value;
-                break;
-
-            case 'enable_download':
-                $config['enableDownload'] = (bool) (int) $value;
-                break;
-
-            case 'enable_watermark':
-                // Alias of watermark_enabled, kept for readability in rules
-                // that only toggle the watermark without changing its text.
-                $config['watermark']['enabled'] = (bool) (int) $value;
-                break;
-
-            case 'enable_slideshow':
-                $config['enableSlideshow'] = (bool) (int) $value;
-                break;
-
-            case 'enable_exif':
-                $config['enableExif'] = (bool) (int) $value;
+            case 'spinner_color':
+                if ($this->isHexColor($value)) {
+                    $config['spinnerColor'] = $value;
+                }
                 break;
 
             default:
@@ -532,6 +683,51 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
         }
 
         return $config;
+    }
+
+    /**
+     * @param   string  $value  Raw override value.
+     *
+     * @return  bool|null  True/false for 1, 0, true, false, yes, no, on, off; null otherwise.
+     */
+    private function parseBool(string $value): ?bool
+    {
+        return match (strtolower(trim($value))) {
+            '1', 'true', 'yes', 'on' => true,
+            '0', 'false', 'no', 'off' => false,
+            default => null,
+        };
+    }
+
+    /**
+     * @param   string     $value  Raw override value.
+     * @param   int|float  $min    Lowest allowed value.
+     * @param   int|float  $max    Highest allowed value.
+     * @param   bool       $int    Whether the setting is a whole number.
+     *
+     * @return  int|float|null  The number, or null if it isn't numeric or is outside the range.
+     */
+    private function parseNumber(string $value, int|float $min, int|float $max, bool $int): int|float|null
+    {
+        $value = trim($value);
+
+        if (!is_numeric($value)) {
+            return null;
+        }
+
+        $number = $int ? (int) round((float) $value) : (float) $value;
+
+        return ($number < $min || $number > $max) ? null : $number;
+    }
+
+    /**
+     * @param   string  $value  Raw override value.
+     *
+     * @return  bool  True for #rgb, #rgba, #rrggbb or #rrggbbaa.
+     */
+    private function isHexColor(string $value): bool
+    {
+        return (bool) preg_match('/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $value);
     }
 
     /**
@@ -552,11 +748,15 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
     }
 
     /**
-     * Best-effort active category ID, for com_content article/category
+     * Best-effort active category ID, for com_content article and category
      * views only. Third-party components with their own category systems
      * aren't recognised here - the request's "catid" isn't a universal
      * convention, so this can't reliably generalise beyond core content
      * without knowing the specific component.
+     *
+     * - Category views carry the category in "id".
+     * - Article views usually carry only the article "id" (SEF URLs have no
+     *   catid), so the article's category is looked up once.
      *
      * @return  int
      */
@@ -568,6 +768,42 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
             return 0;
         }
 
-        return $input->getInt('catid', 0);
+        $view = $input->getCmd('view');
+        $id   = $input->getInt('id', 0);
+
+        if ($view === 'category') {
+            return $id;
+        }
+
+        $catId = $input->getInt('catid', 0);
+
+        if ($catId > 0) {
+            return $catId;
+        }
+
+        return ($view === 'article' && $id > 0) ? $this->getArticleCategoryId($id) : 0;
+    }
+
+    /**
+     * @param   int  $articleId  The article ID.
+     *
+     * @return  int  The article's category ID, or 0 if it can't be found.
+     */
+    private function getArticleCategoryId(int $articleId): int
+    {
+        try {
+            $db    = Factory::getContainer()->get(DatabaseInterface::class);
+            $query = method_exists($db, 'createQuery') ? $db->createQuery() : $db->getQuery(true);
+            $query
+                ->select($db->quoteName('catid'))
+                ->from($db->quoteName('#__content'))
+                ->where($db->quoteName('id') . ' = :id')
+                ->bind(':id', $articleId, ParameterType::INTEGER);
+
+            return (int) $db->setQuery($query)->loadResult();
+        } catch (\Throwable $e) {
+            // A failed lookup just means a category rule doesn't match on this page.
+            return 0;
+        }
     }
 }

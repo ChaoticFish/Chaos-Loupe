@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extension type="package" method="upgrade">
+	<name>PKG_CHAOSLOUPE</name>
+	<packagename>chaosloupe</packagename>
+	<author>Chaotic Fish Design</author>
+	<creationDate>2026-11</creationDate>
+	<copyright>(C) 2026 Chaotic Fish Design</copyright>
+	<license>GNU General Public License version 2 or later</license>
+	<authorUrl>https://chaoticfishdesign.com</authorUrl>
+	<packager>Chaotic Fish Design</packager>
+	<packagerurl>https://chaoticfishdesign.com</packagerurl>
+	<version>1.8.4</version>
+	<description>PKG_CHAOSLOUPE_XML_DESCRIPTION</description>
+	<scriptfile>script.php</scriptfile>
+	<blockChildUninstall>true</blockChildUninstall>
+
+	<files folder="packages">
+		<file type="plugin" id="chaosloupe" group="system">plg_system_chaosloupe.zip</file>
+		<file type="plugin" id="chaosloupe" group="editors-xtd">plg_editors-xtd_chaosloupe.zip</file>
+	</files>
+
+	<languages folder="language">
+		<language tag="en-GB">en-GB/pkg_chaosloupe.sys.ini</language>
+	</languages>
+
+	<updateservers>
+		<server type="collection" name="Chaotic Fish Design">https://chaoticfishdesign.com/updates/cfd.xml</server>
+	</updateservers>
+</extension>

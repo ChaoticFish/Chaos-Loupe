@@ -3,6 +3,7 @@
 /**
  * @package     ChaoticFishDesign.Plugin.System.ChaosLoupe
  * @subpackage  services
+ * @version     1.8.4
  *
  * Service provider - registers the plugin class with Joomla's DI container.
  * This is the modern (Joomla 4/5/6) namespaced plugin pattern.

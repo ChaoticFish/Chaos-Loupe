@@ -1,4 +1,5 @@
 /**
+ * @version 1.8.4
  * plg_system_chaosloupe - front-end viewer
  *
  * Loaded as an ES module (module-scoped, no globals leaked). Reads its
@@ -254,6 +255,9 @@ class ImageEnlarger {
             this.el.slideshowBtn.hidden = true;
         }
 
+        root.addEventListener('pointerdown', (e) => {
+            this.pressTarget = e.target;
+        });
         root.addEventListener('click', (e) => this.onToolbarClick(e));
     }
 
@@ -533,48 +537,13 @@ class ImageEnlarger {
     }
 
     /**
-     * Resolves a raw attribute string into a full, absolute URL the same
-     * way the browser already resolves a native <img src>. Native src/
-     * currentSrc are DOM *properties*, which the browser auto-resolves
-     * against the page's URL regardless of whether the HTML wrote them
-     * relative, root-relative, or absolute. Custom data-* attributes get
-     * none of that: node.getAttribute('data-enlarge-src') hands back the
-     * literal string exactly as typed, unresolved. Without this, a
-     * relative path in data-enlarge-src would silently point somewhere
-     * different than the visually identical native src on the same page
-     * - not a URL-rewriting/SEF issue, since that only changes Joomla's
-     * URL *pattern*, not how the browser resolves a raw string. Using
-     * document.baseURI (rather than location.href) also correctly
-     * respects a <base> tag if the page has one, matching native
-     * resolution exactly.
-     */
-    /**
      * Resolves a raw attribute string into a full, absolute URL.
      *
-     * FIX HISTORY: the first version of this resolved against
-     * document.baseURI - the current page's own URL - mirroring how a
-     * browser resolves a native <img src>. That turned out to be wrong
-     * for Joomla specifically: relative asset paths in article content
-     * (e.g. "images/articles/photo.jpg", as written by both Joomla's
-     * native Image button and this plugin's own editor button) are a
-     * Joomla convention meaning "relative to the Joomla install root" -
-     * NOT "relative to whatever page URL the visitor currently happens
-     * to be on". Those are usually the same thing, right up until
-     * Joomla's "Search Engine Friendly URLs: Yes" + "Use URL Rewriting:
-     * No" produces URLs like /index.php/about instead of a flat
-     * /index.php - at which point resolving against document.baseURI
-     * incorrectly inherits the extra "/about" path segment, producing
-     * URLs like site.com/index.php/about/images/articles/photo.jpg that
-     * don't correspond to any real file. Confirmed against a real 404
-     * from a live install, not theoretical.
-     *
-     * Resolving against the site's actual root instead (siteRoot, passed
-     * from PHP via Uri::root(), which correctly accounts for
-     * subdirectory installs too) matches Joomla's own relative-path
-     * convention regardless of how deep or SEF-formatted the current
-     * page's URL is. Root-relative (leading /) and fully-absolute URLs
-     * are unaffected either way - this only changes behavior for plain
-     * relative paths, which is exactly the case that was breaking.
+     * Relative paths ("images/articles/photo.jpg") are resolved against the site root
+     * (cfg.siteRoot, from Uri::root(), which also covers subdirectory installs), not the
+     * current page URL: that is Joomla's convention for relative asset paths, and resolving
+     * against the page breaks on SEF URLs such as /index.php/about. Root-relative and fully
+     * absolute URLs are unaffected.
      */
     resolveUrl(url) {
         if (!url) {
@@ -1045,6 +1014,13 @@ class ImageEnlarger {
      */
     getEffectiveWatermark(node) {
         const base = this.cfg.watermark;
+        const textOverrideRaw = node?.getAttribute?.(this.cfg.watermarkAttribute);
+
+        // data-enlarge-watermark="none" switches the watermark off for this one image.
+        if (typeof textOverrideRaw === 'string' && textOverrideRaw.trim().toLowerCase() === 'none') {
+            return { ...base, enabled: false };
+        }
+
         const imageOverrideRaw = node?.getAttribute?.(this.cfg.watermarkImageAttribute);
 
         if (imageOverrideRaw) {
@@ -1062,7 +1038,7 @@ class ImageEnlarger {
             // or global config below, rather than using it anyway.
         }
 
-        const textOverride = node?.getAttribute?.(this.cfg.watermarkAttribute);
+        const textOverride = textOverrideRaw;
 
         if (textOverride) {
             return {
@@ -1906,7 +1882,16 @@ class ImageEnlarger {
         const btn = e.target.closest('[data-action]');
 
         if (!btn) {
-            if (e.target === this.el.root && this.cfg.closeOnBackdrop) {
+            // Empty space around the image counts as the backdrop: the stage and figure layers sit
+            // over it. The press has to start there too, so panning or dragging from the image
+            // and letting go outside never closes the viewer.
+            const isBackdrop = (node) => !!node && (
+                node === this.el.root
+                || node === this.el.stage
+                || (node.classList && node.classList.contains('cl-figure'))
+            );
+
+            if (this.cfg.closeOnBackdrop && isBackdrop(e.target) && isBackdrop(this.pressTarget)) {
                 this.close();
             }
             return;
@@ -2057,7 +2042,7 @@ class ImageEnlarger {
         } else if (this.pointers.size === 1 && this.scale === 1 && this.cfg.enableSwipe) {
             // Not zoomed in: track the gesture as a potential swipe-to-navigate
             // rather than a pan, since there's nothing to pan around.
-            this.swipeStart = { x: e.clientX, y: e.clientY, time: Date.now() };
+            this.swipeStart = { x: e.clientX, y: e.clientY, time: Date.now(), type: e.pointerType };
         } else if (this.pointers.size === 2) {
             const pts = Array.from(this.pointers.values());
             this.pinchStartDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -2108,9 +2093,9 @@ class ImageEnlarger {
 
     /**
      * Decides whether a completed drag (with the image at 1x, so it wasn't
-     * a pan) qualifies as a swipe: mostly horizontal, past a minimum
-     * distance, and quick enough to read as a deliberate gesture rather
-     * than an accidental drag.
+     * a pan) qualifies as a swipe: past a minimum distance and quick enough
+     * to read as a deliberate gesture rather than an accidental drag.
+     * Mostly horizontal navigates the gallery; mostly downward closes the viewer.
      */
     resolveSwipe(e) {
         const dx = e.clientX - this.swipeStart.x;
@@ -2120,6 +2105,17 @@ class ImageEnlarger {
         const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.5;
         const isFarEnough = Math.abs(dx) > 50;
         const isQuickEnough = elapsed < 600;
+
+        // Swipe down (mostly vertical, downward, far enough, quick) closes the viewer. Touch and
+        // pen only, so a mouse drag on the image never closes it by accident.
+        const isDownward = this.swipeStart.type !== 'mouse' && dy > 0 && dy > Math.abs(dx) * 1.5 && dy > 90;
+
+        if (isDownward && isQuickEnough && this.el.root.classList.contains('is-open')) {
+            this.pauseSlideshowOnInteraction();
+            this.close();
+
+            return;
+        }
 
         if (this.group.length > 1 && isHorizontal && isFarEnough && isQuickEnough) {
             this.pauseSlideshowOnInteraction();
