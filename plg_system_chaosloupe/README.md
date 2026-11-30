@@ -9,12 +9,14 @@ modal backdrop, and gallery navigation across grouped images.
 Namespaced under `ChaoticFishDesign\Plugin\System\ChaosLoupe` (across
 `chaosloupe.xml`, `services/provider.php`, and
 `src/Extension/ChaosLoupe.php`), with the manifest's author set to
-The Chaotic Fish Design Team.
+Chaotic Fish Design Studio.
 
 Note: `authorEmail` (`hello@chaoticfishdesign.com`) and `authorUrl`
-(`https://chaoticfishdesign.com`) in `chaosloupe.xml` are placeholders I
-filled in — swap them for your real contact address/site before
-publishing if they're not accurate.
+(`https://chaoticfishdesign.com`) in `chaosloupe.xml` are the confirmed
+intended values, but the domain hasn't been purchased yet as of this
+writing — so `authorUrl` currently points at a site that doesn't resolve.
+Nothing to fix on my end; just don't be surprised if that link 404s
+until the domain's live.
 
 ## Installing
 
@@ -205,6 +207,30 @@ regardless of which component renders it.
 
 ## Notes and known limitations
 
+- **`data-enlarge-src`/`data-enlarge-srcset` are resolved against the
+  Joomla site root, not the current page's URL.** Revised explanation —
+  an earlier version of this fix resolved these against the *current
+  page's* URL (`document.baseURI`), mirroring generic browser behavior
+  for a native `<img src>`. That turned out to be wrong for Joomla
+  specifically, confirmed against a real 404 on a live install: relative
+  asset paths in article content (e.g. `images/articles/photo.jpg`, as
+  written by both Joomla's native Image button and this plugin's own
+  editor button) are a Joomla convention meaning "relative to the Joomla
+  install root," not "relative to whatever page URL the visitor
+  currently happens to be on." Those are usually the same thing — until
+  Joomla's **Search Engine Friendly URLs: Yes** + **Use URL Rewriting:
+  No** setting combination, which produces URLs like `/index.php/about`
+  instead of a flat `/index.php`. Resolving a relative path against that
+  kind of URL incorrectly inherits the extra `/about` segment, producing
+  a request for `site.com/index.php/about/images/articles/photo.jpg` —
+  which doesn't correspond to any real file. Fixed by resolving against
+  the actual Joomla site root instead (passed from PHP via `Uri::root()`,
+  which also correctly accounts for subdirectory installs), matching
+  Joomla's own relative-path convention regardless of how the current
+  page's URL is formatted. This only affects plain relative paths —
+  root-relative (leading `/`) and fully-absolute URLs were never
+  affected either way, and are still the most unambiguous choice if
+  you'd rather not depend on this at all.
 - **External dependencies**: the plugin itself (the front-end viewer and
   the editor button) loads nothing from outside your Joomla site — no
   CDN scripts, no external fonts. The bundled Demo tab/page is the one

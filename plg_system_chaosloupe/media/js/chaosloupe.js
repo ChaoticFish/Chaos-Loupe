@@ -22,6 +22,7 @@
 const OPTIONS_KEY = 'plg_system_chaosloupe';
 
 const DEFAULTS = {
+    siteRoot: '', // Falls back to document.baseURI in resolveUrl() if empty.
     attribute: 'data-enlarge',
     groupAttribute: 'data-enlarge-group',
     captionAttribute: 'data-enlarge-caption',
@@ -430,7 +431,7 @@ class ImageEnlarger {
 
     getSourceUrl(node) {
         return (
-            node.getAttribute(this.cfg.highResAttribute)
+            this.resolveUrl(node.getAttribute(this.cfg.highResAttribute))
             || node.currentSrc
             || node.src
             || node.getAttribute('src')
@@ -439,8 +440,95 @@ class ImageEnlarger {
         );
     }
 
+    /**
+     * Resolves a raw attribute string into a full, absolute URL the same
+     * way the browser already resolves a native <img src>. Native src/
+     * currentSrc are DOM *properties*, which the browser auto-resolves
+     * against the page's URL regardless of whether the HTML wrote them
+     * relative, root-relative, or absolute. Custom data-* attributes get
+     * none of that: node.getAttribute('data-enlarge-src') hands back the
+     * literal string exactly as typed, unresolved. Without this, a
+     * relative path in data-enlarge-src would silently point somewhere
+     * different than the visually identical native src on the same page
+     * - not a URL-rewriting/SEF issue, since that only changes Joomla's
+     * URL *pattern*, not how the browser resolves a raw string. Using
+     * document.baseURI (rather than location.href) also correctly
+     * respects a <base> tag if the page has one, matching native
+     * resolution exactly.
+     */
+    /**
+     * Resolves a raw attribute string into a full, absolute URL.
+     *
+     * FIX HISTORY: the first version of this resolved against
+     * document.baseURI - the current page's own URL - mirroring how a
+     * browser resolves a native <img src>. That turned out to be wrong
+     * for Joomla specifically: relative asset paths in article content
+     * (e.g. "images/articles/photo.jpg", as written by both Joomla's
+     * native Image button and this plugin's own editor button) are a
+     * Joomla convention meaning "relative to the Joomla install root" -
+     * NOT "relative to whatever page URL the visitor currently happens
+     * to be on". Those are usually the same thing, right up until
+     * Joomla's "Search Engine Friendly URLs: Yes" + "Use URL Rewriting:
+     * No" produces URLs like /index.php/about instead of a flat
+     * /index.php - at which point resolving against document.baseURI
+     * incorrectly inherits the extra "/about" path segment, producing
+     * URLs like site.com/index.php/about/images/articles/photo.jpg that
+     * don't correspond to any real file. Confirmed against a real 404
+     * from a live install, not theoretical.
+     *
+     * Resolving against the site's actual root instead (siteRoot, passed
+     * from PHP via Uri::root(), which correctly accounts for
+     * subdirectory installs too) matches Joomla's own relative-path
+     * convention regardless of how deep or SEF-formatted the current
+     * page's URL is. Root-relative (leading /) and fully-absolute URLs
+     * are unaffected either way - this only changes behavior for plain
+     * relative paths, which is exactly the case that was breaking.
+     */
+    resolveUrl(url) {
+        if (!url) {
+            return '';
+        }
+
+        const base = this.cfg.siteRoot || document.baseURI;
+
+        try {
+            return new URL(url, base).href;
+        } catch (err) {
+            return url;
+        }
+    }
+
     getSrcset(node) {
-        return node.getAttribute(this.cfg.highResSrcsetAttribute) || '';
+        const raw = node.getAttribute(this.cfg.highResSrcsetAttribute) || '';
+
+        if (!raw) {
+            return '';
+        }
+
+        // srcset is a comma-separated list of "url descriptor" pairs (e.g.
+        // "med.jpg 800w, large.jpg 1600w"). Each URL segment needs the same
+        // resolution as getSourceUrl() above, for the same reason.
+        return raw
+            .split(',')
+            .map((entry) => {
+                const trimmed = entry.trim();
+
+                if (!trimmed) {
+                    return '';
+                }
+
+                const spaceIndex = trimmed.indexOf(' ');
+
+                if (spaceIndex === -1) {
+                    return this.resolveUrl(trimmed);
+                }
+
+                const urlPart = trimmed.slice(0, spaceIndex);
+                const descriptor = trimmed.slice(spaceIndex);
+                return `${this.resolveUrl(urlPart)}${descriptor}`;
+            })
+            .filter(Boolean)
+            .join(', ');
     }
 
     getSizes(node) {

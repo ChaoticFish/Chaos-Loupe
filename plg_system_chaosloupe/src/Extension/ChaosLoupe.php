@@ -128,6 +128,7 @@ class ChaosLoupe extends CMSPlugin implements SubscriberInterface
         }
 
         $config = [
+            'siteRoot'            => Uri::root(),
             'attribute'           => (string) $params->get('attribute', 'data-enlarge'),
             'groupAttribute'      => (string) $params->get('group_attribute', 'data-enlarge-group'),
             'captionAttribute'    => (string) $params->get('caption_attribute', 'data-enlarge-caption'),

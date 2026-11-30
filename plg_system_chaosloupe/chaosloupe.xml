@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="plugin" group="system" method="upgrade">
     <name>PLG_SYSTEM_CHAOSLOUPE</name>
-    <author>The Chaotic Fish Design Team</author>
+    <author>Chaotic Fish Design Studio</author>
     <creationDate>2026-08</creationDate>
-    <copyright>Copyright (C) 2026 The Chaotic Fish Design Team. All rights reserved.</copyright>
+    <copyright>Copyright (C) 2026 Chaotic Fish Design Studio. All rights reserved.</copyright>
     <license>GNU General Public License version 2 or later; see LICENSE.txt</license>
     <authorEmail>hello@chaoticfishdesign.com</authorEmail>
     <authorUrl>https://chaoticfishdesign.com</authorUrl>
-    <version>1.0.0</version>
+    <version>1.1.2</version>
     <description>PLG_SYSTEM_CHAOSLOUPE_XML_DESCRIPTION</description>
 
     <namespace path="src">ChaoticFishDesign\Plugin\System\ChaosLoupe</namespace>
